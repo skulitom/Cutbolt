@@ -9,6 +9,7 @@ workspace directory, and the reported relative files exist and are accepted back
 """
 from engine import ENGINE
 import argparse
+import base64
 import budgets
 from fractions import Fraction as F
 import hashlib
@@ -76,6 +77,132 @@ def samples(t):
     return value.numerator
 
 
+def named_cuts(space, rgb, pcm):
+    """Check the same named cuts through CLI, compact MCP and full MCP."""
+    first = dict(project_id="recut", request_id="select", path="small.mkv",
+                 edits=[dict(target="late", start_frame=25, frames=15),
+                        dict(target="early", start_frame=5, frames=10)],
+                 output="first.mkv", expect_frames=25)
+    second = dict(project_id="recut", request_id="reorder", expected_revision=1,
+                  edits=[dict(target="early", to_index=0)], output="second.mkv", expect_frames=25)
+    def invoke(request, code=None):
+        return call("footage.edit", workspace=space, error=code, **request)
+
+    def check(reply, order, folder=space):
+        assert reply["frames"] == len(order) and reply["samples"] == len(order) * 1920
+        assert reply["status"] == "completed", reply
+        assert reply["decoded_check"] == dict(compared=True, rgb_frames=len(order),
+                                              pcm_stereo_pairs=len(order)*1920, preview_matches_frame=0)
+        assert reply["reopened_revisions"] == [reply["revision"]-1, reply["revision"]]
+        assert str(space) not in json.dumps(reply), reply
+        path = folder / reply["output"]
+        assert hashlib.sha256(path.read_bytes()).hexdigest() == reply["sha256"]
+        for file, frames in [(path, order), (folder / reply["preview"], order[:1])]:
+            video = ffmpeg(["-i", str(file), "-map", "0:v:0", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"])
+            assert video == rgb[frames].tobytes()
+        sound = ffmpeg(["-i", str(path), "-map", "0:a:0", "-f", "s16le", "-"])
+        assert sound == pcm.reshape(-1, 1920, 2)[order].tobytes()
+
+    # Execute the published CLI examples as a new user would, in order.
+    guide = json.loads(subprocess.check_output([EXE, "--help"], timeout=15))["result"]
+    trial = space / "help"
+    trial.mkdir()
+    shutil.copyfile(space / "small.mkv", trial / "source.mkv")
+    intro, detail = list(range(10)), list(range(15, 25))
+    # The shell examples are self-contained, including the current-directory
+    # default. Require both successful replay and a rejected stale mutation.
+    shell = space / "shell"
+    shell.mkdir()
+    shutil.copyfile(space / "small.mkv", shell / "video.mkv")
+    def short(argv, failure=None):
+        proc = subprocess.run([EXE, *argv], cwd=shell, capture_output=True, timeout=30)
+        reply = json.loads(proc.stdout)
+        assert proc.returncode == int(failure is not None), reply
+        if failure:
+            assert reply["error"]["code"] == failure, reply
+        else:
+            return reply["result"]
+    cmds = [line.split()[1:] for line in guide["cli"]]
+    for n, expected in enumerate([intro + detail, detail + intro, detail + intro[1:]]):
+        result = short(cmds[n])
+        assert result["revision"] == n+1 and result["order"] == [c["target"] for c in result["ranges"]]
+        assert [i for c in result["ranges"] for i in range(c["start_frame"], c["start_frame"]+c["frames"])] == expected
+        check(result, expected, shell)
+    retry = short([*cmds[1][:-1],"another.mkv"])
+    assert retry["revision"] == 2 and retry["current_revision"] == 3 and retry["warning"]
+    check(retry, detail + intro, shell)
+    short(["cut","demo","--rev","1","--trim","detail","15","9","--out","stale.mkv"],"REVISION_CONFLICT")
+    short(["cut","demo","--from","video.mkv","--move","intro","0","--out","bad.mkv"],"INVALID_ARGUMENT")
+    short(["cut","demo","--rev","-1","--move","detail","0","--out","bad.mkv"],"INVALID_ARGUMENT")
+    assert not (shell/"stale.mkv").exists() and not (shell/"bad.png").exists()
+    assert (shell/"video.mkv").read_bytes() == (space/"small.mkv").read_bytes()
+    for rev, (key, order) in enumerate([("example", intro + detail), ("revise", detail + intro),
+                                        ("trim", detail + intro[1:])], 1):
+        request = guide[key]
+        assert request["command"] == "footage.edit"
+        reply = call(workspace=trial, **request)
+        assert reply["revision"] == rev
+        check(reply, order, trial)
+
+    invoke(dict(first, expect_frames=26), "FRAME_COUNT_MISMATCH")
+    assert not (space / "first.png").exists()
+    late, early = list(range(25, 40)), list(range(5, 15))
+    a = invoke(first)
+    assert a["revision"] == 1
+    check(a, late + early)
+    by_order = {k:v for k,v in second.items() if k != "expected_revision"}
+    by_order["expected_order"] = ["late", "early"]
+    bad = invoke(dict(by_order, expected_order=["early", "late"]), "INVALID_ARGUMENT")
+    assert bad["detail"]["first_names"] == ["late", "early"]
+    invoke(dict(by_order, expected_revision=1), "INVALID_ARGUMENT")
+    invoke(dict(by_order, expected_order=[]), "INVALID_ARGUMENT")
+    invoke(dict(by_order, edits=[dict(target="early", to_index=0, start_frame=3, frames=10)]),
+           "INVALID_ARGUMENT")
+    assert not (space / "second.png").exists()
+    assert call("session.get", workspace=space, project_id="recut")["revision"] == 1
+    for mode in ("edit", "core", "full"):
+        client = Client(EXE, args=("--workspace", str(space), "mcp", "--tools", mode))
+        try:
+            client.initialize()
+            tool, args = ("cutbolt_run", dict(command="footage.edit", arguments=second)) if mode == "core" else ("cutbolt_footage_edit", second)
+            listing = {t["name"]: t["description"] for t in client.rpc("tools/list")["result"]["tools"]}
+            assert all(word in listing[tool].lower() for word in ("reorder", "to_index", "expected_revision"))
+            if mode == "edit":
+                args = by_order
+                assert "expected_order" in listing[tool]
+                assert "cutbolt_session_get" in listing and "cutbolt_session_undo" in listing
+                assert "cutbolt_run" not in listing and len(listing) <= 7
+            packet = client.rpc("tools/call", {"name": tool, "arguments": args})["result"]
+            assert not packet["isError"], packet
+            b = packet["structuredContent"]["result"]
+            assert b["revision"] == 2 and b["current_revision"] == 2
+            assert b["previous_order"] == ["late", "early"] and b["order"] == ["early", "late"]
+            check(b, early + late)
+            image, = [v for v in packet["content"] if v["type"] == "image"]
+            assert base64.b64decode(image["data"]).startswith(b"\x89PNG")
+        finally:
+            client.close()
+    old = invoke(first)
+    assert old["job_id"] == a["job_id"] and old["current_revision"] == 2 and old["warning"]
+    invoke(dict(second, request_id="stale", output="old.mkv"), "REVISION_CONFLICT")
+    invoke(dict(by_order, request_id="stale-move", output="old.mkv"), "INVALID_ARGUMENT")
+    invoke(dict(by_order, expected_order=["early", "late"]), "INVALID_ARGUMENT")
+    assert not (space / "old.png").exists()
+    (space / "second.mkv").write_bytes(b"externally changed")
+    assert invoke(second, "OUTPUT_CHANGED")["detail"]["edit_committed"]
+    repaired = invoke(dict(second, output="fresh.mkv"))
+    assert repaired["current_revision"] == 2 and repaired["job_id"] != b["job_id"]
+    assert (space / "second.mkv").read_bytes() == b"externally changed"
+    check(repaired, early + late)
+    call("session.undo", workspace=space, project_id="recut", expected_revision=2, request_id="undo")
+    restored = call("session.get", workspace=space, project_id="recut")
+    assert restored["revision"] == 3 and [c["id"] for c in restored["clips"]] == ["late", "early"]
+    replay = invoke(dict(by_order, output="fresh.mkv"))
+    assert replay["revision"] == 2 and replay["current_revision"] == 3 and replay["warning"]
+    assert replay["job_id"] == repaired["job_id"]
+    check(replay, early + late)
+
+
 def run(root):
     root = root.resolve()
     assert root != ROOT and ROOT not in root.parents
@@ -90,6 +217,13 @@ def run(root):
     originals = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sources.iterdir()}
     small_rgb = np.frombuffer(ffmpeg(["-i", str(sources / "small.mkv"), "-map", "0:v:0", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"]), np.uint8).reshape(-1, SMALL[1], SMALL[0], 3)
     passed, timings = [], {}
+
+    demo = root / "recut"
+    demo.mkdir()
+    shutil.copyfile(sources / "small.mkv", demo / "small.mkv")
+    named_cuts(demo, small_rgb, audio["small"])
+    assert hashlib.sha256((demo / "small.mkv").read_bytes()).hexdigest() == originals["small.mkv"]
+    passed.append("ergonomics.named_cuts")
 
     # Committed requests can be looked up after a lost response, without replaying them.
     project = call("project.create", id="ergonomics", width=SMALL[0], height=SMALL[1], frame_rate=time(25))

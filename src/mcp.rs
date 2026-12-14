@@ -171,6 +171,9 @@ pub(crate) fn description(command: &str) -> &'static str {
         "scene.still" => {
             "See a scene before compiling it: render the one frame shown at time (default 0) to a new PNG at the scene's output size, returned as an inline image; straight RGBA for a transparent scene. Use it to check titles, lower thirds and thumbnails, then compile with scene.render."
         }
+        "footage.edit" => {
+            "Cut a reference FFV1/PCM MKV with path and named ranges. Reorder saved clips directly with expected_order (current names) and edits like [{\"target\":\"intro\",\"to_index\":0}]. Or use expected_revision (1 for the first cut) for moves or trims with start_frame and frames. Saves history, checks PNG + MKV. Retry with the same request_id."
+        }
         "preview.frame" => {
             "Export one exact frame from a reference project timeline to an unused PNG and return it as an inline image. Requires absolute input/output roots and rational time on the project's supported native frame boundary. No source or existing output is overwritten."
         }
@@ -436,7 +439,7 @@ pub fn core_tools(workspace: Option<&Workspace>) -> Vec<Value> {
     listed.push(json!({"name":"cutbolt_run",
         "description":concat!(
             "Run a command from the enum with its usual arguments. Prefer direct tools when listed. Routed commands never delete files or cancel jobs; use direct job.cancel/cache.prune. Long-running work uses job.start. cutbolt_schema returns complete arguments.\n",
-            "Editing: project, timeline, sessions and transcript assembly.\n",
+            "Editing: footage.edit cuts, trims or reorders named clips and delivers PNG + MKV. Reorder with expected_revision and edits containing target and to_index (0 moves first). Also project, timeline, sessions and transcript assembly.\n",
             "Media: source images, registry, proxy, conform and synchronization inspection.\n",
             "Graphics: scenes, templates, installed fonts, captions, effects, tracking and stabilization.\n",
             "Audio: levels, loudness, pause/filler edits, routing and recording inspection.\n",
@@ -506,6 +509,7 @@ struct Server {
     workspace: Option<Workspace>,
     /// List the core tools and `cutbolt_run` instead of every tool.
     core: bool,
+    edits: bool,
     catalog: Option<Vec<Value>>,
     /// A validated tool call left by `route` for the caller to run.
     pending: Option<Call>,
@@ -592,6 +596,7 @@ impl Call {
 /// A preview command's PNG as an image content block, downscaled to PREVIEW_EDGE.
 fn preview_image(workspace: Option<&Workspace>, command: &str, result: &Value) -> Option<Value> {
     let output = match command {
+        "footage.edit" => result["preview"].as_str()?,
         "preview.frame" | "preview.sheet" | "preview.cuts" | "media.sheet" | "media.shots"
         | "scene.still" => result["output"].as_str()?,
         // A finished export.review job shows its contact sheet.
@@ -610,8 +615,50 @@ impl Server {
     fn catalog(&mut self) -> &[Value] {
         let workspace = self.workspace.as_ref();
         let core = self.core;
+        let edits = self.edits;
         self.catalog.get_or_insert_with(|| {
-            if core {
+            if edits {
+                let mut focused = tools(workspace);
+                focused.retain(|tool| {
+                    matches!(
+                        tool["name"].as_str(),
+                        Some(
+                            "cutbolt_footage_edit"
+                                | "cutbolt_session_get"
+                                | "cutbolt_session_undo"
+                                | "cutbolt_session_history"
+                                | "cutbolt_session_receipt"
+                                | "cutbolt_job_status"
+                                | "cutbolt_schema"
+                        )
+                    )
+                });
+                for tool in &mut focused {
+                    match tool["name"].as_str() {
+                        Some("cutbolt_session_get") => tool["description"] = json!(
+                            "Read a full saved project when names and revision are unknown or a guard failed."
+                        ),
+                        Some("cutbolt_session_history") => tool["description"] = json!(
+                            "List revisions and request IDs, newest first."
+                        ),
+                        Some("cutbolt_session_receipt") => tool["description"] = json!(
+                            "Check a past request after a lost reply."
+                        ),
+                        Some("cutbolt_schema") => tool["description"] = json!(
+                            "Look up the full JSON contract for a command."
+                        ),
+                        _ => {}
+                    }
+                    if workspace.is_some() {
+                        let properties = tool["inputSchema"]["properties"].as_object_mut().unwrap();
+                        for root in ["input_root", "store_root", "job_root", "output_root"] {
+                            properties.remove(root);
+                        }
+                    }
+                    compact_annotations(tool);
+                }
+                focused
+            } else if core {
                 core_tools(workspace)
             } else {
                 tools(workspace)
@@ -621,6 +668,16 @@ impl Server {
     // Keep bootstrap guidance small: clients include it in model context. Workflow
     // recipes belong in the plugin; command contracts remain in the tools and schema.
     fn instructions(&self) -> String {
+        if self.edits {
+            let paths = if self.workspace.is_some() {
+                "Use workspace-relative paths. Roots default to this workspace."
+            } else {
+                "Supply absolute roots."
+            };
+            return format!(
+                "Local editing. {paths} One cutbolt_footage_edit call opens, edits, saves history and exports a checked PNG and MKV. To move named clips directly, give expected_order with the current names, or expected_revision=1 for the first cut. No prior read needed. A mismatch stops the edit. For short direct cuts decoded_check compares every frame, audio sample and preview. Check pending exports with cutbolt_job_status."
+            );
+        }
         let mut text = concat!(
             "Local Cutbolt editing. Use plugin recipes when installed; cutbolt_schema supplies contracts. Preserve sources. ",
             "Times: exact nonnegative seconds (number, \"5/2\" or {num,den}), on frame boundaries and whole 48 kHz samples for audio."
@@ -814,9 +871,19 @@ fn send(output: &Mutex<io::Stdout>, message: &Value) -> io::Result<()> {
 }
 
 pub fn serve(workspace: Option<Workspace>, core: bool) -> Result<()> {
+    serve_catalog(workspace, core, false)
+}
+
+/// Focus on sequential footage edits, revisions, recovery and export status.
+pub fn serve_edits(workspace: Option<Workspace>) -> Result<()> {
+    serve_catalog(workspace, false, true)
+}
+
+fn serve_catalog(workspace: Option<Workspace>, core: bool, edits: bool) -> Result<()> {
     let mut server = Server {
         workspace,
         core,
+        edits,
         ..Server::default()
     };
     let output = Arc::new(Mutex::new(io::stdout()));

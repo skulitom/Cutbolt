@@ -36,6 +36,7 @@ pub mod expressions;
 pub mod files;
 pub mod fillers;
 pub mod fonts;
+pub mod footage;
 pub mod generated;
 pub mod geometry;
 pub mod graphics;

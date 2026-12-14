@@ -12,6 +12,8 @@ use std::path::PathBuf;
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(tag = "command", deny_unknown_fields)]
 pub enum Request {
+    #[serde(rename = "footage.edit")]
+    FootageEdit(crate::footage::Edit),
     #[serde(rename = "native.import")]
     NativeImport(crate::native_project::Import),
     #[serde(rename = "project.portable")]
@@ -1387,6 +1389,7 @@ fn parse(request: Value) -> Result<Request> {
 
 pub fn handle(request: Request) -> Result<Value> {
     match request {
+        Request::FootageEdit(edit) => edit.run(),
         Request::GraphicsPlace(request) => crate::graphics_place::run(&request),
         Request::FontsFind(request) => crate::fonts::find(&request),
         Request::NativeImport(request) => crate::native_project::import(&request),

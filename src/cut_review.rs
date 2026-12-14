@@ -103,7 +103,7 @@ fn strings(items: &[&str]) -> Vec<String> {
     items.iter().map(|s| (*s).to_owned()).collect()
 }
 
-fn rate(stream: &Value) -> Option<Time> {
+pub(crate) fn rate(stream: &Value) -> Option<Time> {
     for key in ["avg_frame_rate", "r_frame_rate"] {
         if let Some((num, den)) = stream[key].as_str().and_then(|r| r.split_once('/'))
             && let (Ok(num), Ok(den)) = (num.parse::<u64>(), den.parse::<u64>())

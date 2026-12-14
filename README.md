@@ -1,8 +1,39 @@
 # Cutbolt
 
-Cutbolt is a local video editing engine for AI agents. Turn recorded footage into a finished edit: arrange shots, tighten dialogue, add captions and graphics, mix sound, and export. Every saved edit has a revision, so an agent can inspect changes, retry a request or undo a decision.
+Cut two shots from a recording, preview the first frame and save a lossless
+master with sample-accurate sound. Ask your agent to swap the shots by name.
+Cutbolt saves both versions and leaves the recording alone.
 
 Use it through JSON commands, a Rust library or MCP over stdio. The engine runs on your machine, preserves source media, and needs no account or hosted service.
+
+## Try a one-second recut
+
+With Rust, a C toolchain, FFmpeg and ffprobe installed, run
+`cargo build --locked --bin cutbolt` in this checkout. In PowerShell, use a
+fresh folder containing [the two-second sample](docs/FOOTAGE_EDIT.md) and
+the executable from `target/debug`. This source-build shortcut accepts
+reference FFV1 video with stereo PCM audio.
+
+```powershell
+'{"command":"footage.edit","project_id":"show","request_id":"select","path":"source.mkv","edits":[{"target":"night","start_frame":25,"frames":15},{"target":"day","start_frame":5,"frames":10}],"expect_frames":25,"output":"first.mkv"}' | ./cutbolt --workspace "$PWD"
+```
+
+Open `first.png` for the preview. When status is `completed`, play
+`first.mkv`. [Move day before night or undo the cut](docs/FOOTAGE_EDIT.md#revise-the-cut).
+For MCP, run `cutbolt --workspace "$PWD" mcp --tools edit` and call
+`cutbolt_footage_edit` with the same fields except `command`. Move a named
+clip to the front with `"edits":[{"target":"day","to_index":0}]` and
+`"expected_order":["night","day"]`. Use `"expected_revision":1` instead
+to pin the first cut. The example checks the decoded frames, sound and PNG.
+Run `cutbolt --help` for a shorter example.
+
+In a fresh directory with `source.mkv` you can also use shell arguments.
+The first cut saves revision 1. Only the second command takes `--rev`.
+
+```text
+cutbolt cut show --from source.mkv --clip night 25 15 --clip day 5 10 --out first.mkv
+cutbolt cut show --rev 1 --move day 0 --out second.mkv
+```
 
 - **Who it's for:** people who turn recorded footage (interviews, talking heads, tutorials, screen recordings and presentations) into finished videos and want Claude Code or another MCP agent to do the editing on their own machine.
 - **Use it when** an agent should cut, caption, mix and export real footage with exact timing, and you want to inspect, retry or undo each change it makes.

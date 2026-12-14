@@ -160,6 +160,11 @@ pub const REGISTRY: &[(&str, Retry, &str)] = &[
         "A word boundary needs explicit acknowledgement of estimated timing.",
     ),
     (
+        "EXPORT_FAILED",
+        Retry::Changed,
+        "The saved edit survived a failed or stopped export. Inspect the job and retry with a fresh output name.",
+    ),
+    (
         "EXPORT_VALIDATION_FAILED",
         Retry::Never,
         "Exported data did not pass independent validation.",
@@ -188,6 +193,11 @@ pub const REGISTRY: &[(&str, Retry, &str)] = &[
         "EXPRESSION_TYPE",
         Retry::Changed,
         "An expression value or connection has an incompatible type.",
+    ),
+    (
+        "FRAME_COUNT_MISMATCH",
+        Retry::Changed,
+        "The edited timeline has a different frame count from the requested check.",
     ),
     (
         "GEOMETRY_CYCLE",
@@ -758,6 +768,11 @@ pub const REGISTRY: &[(&str, Retry, &str)] = &[
         "NO_WORDS",
         Retry::Changed,
         "Speech analysis returned no usable words in the requested interval.",
+    ),
+    (
+        "OUTPUT_CHANGED",
+        Retry::Changed,
+        "A delivery changed or disappeared. Keep the request ID and edit and choose a fresh output name.",
     ),
     (
         "OUTPUT_EXISTS",

@@ -6,7 +6,7 @@ use std::{
     path::PathBuf,
 };
 
-const USAGE: &str = "Usage: cutbolt --version | [--workspace DIR] [doctor | capabilities | mcp [--tools core|full] | request.json]";
+const USAGE: &str = "Usage: cutbolt --version | [--workspace DIR] [doctor | capabilities | mcp [--tools edit|core|full] | request.json]";
 
 /// An optional leading `--workspace DIR`, else CUTBOLT_WORKSPACE.
 fn workspace_path(args: &mut Vec<OsString>) -> Result<Option<PathBuf>> {
@@ -26,6 +26,15 @@ fn workspace_path(args: &mut Vec<OsString>) -> Result<Option<PathBuf>> {
 }
 
 fn execute(args: &[OsString], workspace: Option<&Workspace>) -> Result<Value> {
+    if let [verb, tail @ ..] = args
+        && verb == "cut"
+        && !tail.is_empty()
+    {
+        return handle_json(cutbolt::footage::cli(tail)?, workspace);
+    }
+    if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
+        return Ok(cutbolt::footage::help(USAGE));
+    }
     if args.len() > 1
         || args
             .first()
@@ -95,6 +104,8 @@ fn main() {
         if args.len() == 1 && args[0] == "doctor" {
             return Ok(Some(cutbolt::doctor::inspect(path.as_deref())));
         }
+        let path =
+            path.or_else(|| (args.len() > 1 && args[0] == "cut").then(|| PathBuf::from(".")));
         let workspace = path.map(|p| Workspace::open(&p)).transpose()?;
         // Workspace caches stay together even when a request selects a narrower input root.
         // Explicit environment settings win. Queue workers inherit both locations.
@@ -120,9 +131,15 @@ fn main() {
                 _ => return Err(error("INVALID_ARGUMENT", USAGE)),
             };
             let core = match choice.as_str() {
+                "edit" => return cutbolt::mcp::serve_edits(workspace).map(|()| None),
                 "core" => true,
                 "full" => false,
-                _ => return Err(error("INVALID_ARGUMENT", "--tools takes core or full")),
+                _ => {
+                    return Err(error(
+                        "INVALID_ARGUMENT",
+                        "--tools takes edit, core or full",
+                    ));
+                }
             };
             return cutbolt::mcp::serve(workspace, core).map(|()| None);
         }

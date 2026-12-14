@@ -1,5 +1,17 @@
 # Cutbolt agent interface (v0.4)
 
+Source builds support [named cuts with checked preview and export](FOOTAGE_EDIT.md).
+Use `cutbolt_run` with `command` set to `footage.edit` in the compact catalog.
+Give a source path on the first call. To reorder named clips, give
+`expected_order` with all current names in playback order, or use
+`expected_revision` (`1` for the first cut). Read `session.get` when
+you need to check a revision or target. For example,
+`"edits":[{"target":"detail","to_index":0}]` moves detail to the front
+and preserves its range. To trim, pin `expected_revision` and give
+`start_frame` and `frames`.
+Use a new request ID and a free MKV name for each new edit.
+The PNG is returned inline. The lossless export uses the render queue.
+
 `project.working_space` is a saved operation with `working_space: {bits: 8|16,
 light: "encoded"|"linear"}` or null. Nondefault modes retain precision through
 generated clips and nested edits; delivery is still SDR8. Set `project.transfer`
@@ -320,12 +332,14 @@ structured guidance in the durable job result.
 | `DUPLICATE_ID` | `changed` | An identifier duplicates another object in the same scope. |
 | `ENCODE_FAILED` | `changed` | The external encoder did not complete the requested output. |
 | `ESTIMATED_BOUNDARY` | `changed` | A word boundary needs explicit acknowledgement of estimated timing. |
+| `EXPORT_FAILED` | `changed` | The saved edit survived a failed or stopped export. Inspect the job and retry with a fresh output name. |
 | `EXPORT_VALIDATION_FAILED` | `never` | Exported data did not pass independent validation. |
 | `EXPRESSION_CYCLE` | `changed` | Expression dependencies contain a cycle. |
 | `EXPRESSION_DOMAIN` | `changed` | An expression operation is outside its mathematical domain. |
 | `EXPRESSION_PRECISION` | `changed` | Expression arithmetic exceeds the exact precision contract. |
 | `EXPRESSION_RANGE` | `changed` | An expression result exceeds its permitted range. |
 | `EXPRESSION_TYPE` | `changed` | An expression value or connection has an incompatible type. |
+| `FRAME_COUNT_MISMATCH` | `changed` | The edited timeline has a different frame count from the requested check. |
 | `GEOMETRY_CYCLE` | `changed` | Geometry parent dependencies contain a cycle. |
 | `GEOMETRY_PRECISION` | `changed` | Geometry evaluation exceeds its numeric precision bound. |
 | `IDENTITY_MISMATCH` | `changed` | A supplied identity conflicts with the asset or proxy it describes. |
@@ -440,6 +454,7 @@ structured guidance in the durable job result.
 | `NATIVE_SOURCE_MISMATCH` | `changed` | Native-project source identities do not match the supplied bindings. |
 | `NOTHING_TO_UNDO` | `changed` | The saved session has no earlier edit to undo. |
 | `NO_WORDS` | `changed` | Speech analysis returned no usable words in the requested interval. |
+| `OUTPUT_CHANGED` | `changed` | A delivery changed or disappeared. Keep the request ID and edit and choose a fresh output name. |
 | `OUTPUT_EXISTS` | `changed` | The output path already exists and will not be overwritten. |
 | `OUTPUT_RESERVED` | `changed` | Another queued job already reserves this output path. |
 | `OWNER_GONE` | `same` | The process owning the speech request ended. |
