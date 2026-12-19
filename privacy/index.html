@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cutbolt privacy policy</title>
+<meta name="description" content="Cutbolt&#x27;s privacy policy: the files it reads and writes, what it keeps between runs, how to delete that, and what it sends over the network or shares.">
+<link rel="canonical" href="https://skulitom.github.io/Cutbolt/privacy/">
+<style>
+:root { --bg: #ffffff; --fg: #1d1d1f; --muted: #5b5b66; --link: #0b57d0; --rule: #d9d9e0; }
+@media (prefers-color-scheme: dark) { :root { --bg: #16171a; --fg: #e8e8ec; --muted: #a2a2ad; --link: #8ab4f8; --rule: #33343a; } }
+body { background: var(--bg); color: var(--fg); font: 17px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0; }
+main { max-width: 46rem; margin: 0 auto; padding: 2rem 16px 4rem; }
+a { color: var(--link); }
+h1 { font-size: 1.7rem; line-height: 1.25; margin: 0 0 1rem; }
+h2 { font-size: 1.2rem; margin: 2rem 0 0.5rem; }
+.muted { color: var(--muted); font-size: 0.9rem; }
+footer { border-top: 1px solid var(--rule); margin-top: 3rem; padding-top: 1rem; }
+code { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 0.88em; overflow-wrap: anywhere; }
+li { margin: 0.25rem 0; }
+a { overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<main>
+<article id="policy">
+<h1>Privacy</h1>
+<p>Last updated 15 December 2026; changes to this page are in its history on GitHub. It applies to Cutbolt v0.4.0 and
+to <code>main</code> as of 15 December 2026 (commit 63345ad7).</p>
+<p>Cutbolt is local software: one program, <code>cutbolt</code>, that edits video for AI agents as a JSON command-line
+tool and, with <code>cutbolt mcp</code>, as an MCP server. It has no accounts, telemetry or analytics, and it sends
+nothing to its maintainers. This page covers the files it reads and writes, what it keeps between runs, how to delete
+that, and what it sends over the network or shares.</p>
+
+<h2>Files it reads and processes</h2>
+<p>Cutbolt reads each JSON request from standard input or from a request file you name. Besides its own stores
+(below), it reads the files a request names, such as video, audio, images, captions, colour lookup tables, fonts,
+projects and saved documents. To find fonts it also reads your installed font folders; on Windows,
+<code>%WINDIR%\Fonts</code> and your user's <code>%LOCALAPPDATA%\Microsoft\Windows\Fonts</code>.</p>
+<p>You choose a workspace folder with <code>--workspace</code> or the <code>CUTBOLT_WORKSPACE</code> environment
+variable. Opening a workspace creates its store folders under <code>.cutbolt</code> in it. Relative paths in a request
+then resolve inside the workspace, <code>..</code> is refused, and the folders a request names are checked against it.
+Media files are checked themselves, but some other files only by the folder they are in, so a symbolic link placed in
+the workspace can lead outside it. These checks run with your own permissions and are not an operating-system sandbox.
+The Windows bundle for Claude Desktop (<code>cutbolt-windows-x64.mcpb</code>) starts the MCP server with the workspace
+you choose when you install it, by default your home folder, so its stores then go in <code>.cutbolt</code> there; the
+Claude Code plugin uses the project's folder.</p>
+<p>Cutbolt writes rendered and exported files as new files in the output folder a request names, and it refuses a
+destination that already exists. While it writes an output it keeps partial files next to it, with names starting
+<code>.cutbolt-</code>. Audio mixing during renders, some audio analysis, <code>media.transcribe</code> and export
+reviews use your system's temporary folder, and <code>transcript.transcribe</code> works in the workspace's
+<code>.cutbolt/scratch</code> folder, or the scratch folder a request names, where it puts its audio and two worker
+scripts. Cutbolt tries to delete these files when it finishes, but a crash or a failed delete can leave them behind.
+In v0.4.0, <code>graphics.place</code> also keeps each graphic it places as <code>graphic.mkv</code> in a folder whose
+name starts <code>.cutbolt-graphic-</code>, in the output folder, and the saved project points to it; on
+<code>main</code> it no longer writes that file.</p>
+<p>Cutbolt records audio only when a request asks for it. Then <code>audio.record</code> captures a new WAV file from
+the capture device the request names, such as a microphone, or from one running program and the programs it started.
+It never picks a device by itself and has no listening service.</p>
+<p>Cutbolt runs FFmpeg and ffprobe, which you install separately, on the media files a request names. Background jobs
+run as worker processes of Cutbolt's own program, or of the program in the <code>CUTBOLT_EXECUTABLE</code> environment
+variable. Optional speech recognition runs a Python speech runtime that you set up yourself, in WSL on Windows, in an
+isolated network namespace with only the loopback interface, and with Python's <code>connect</code>,
+<code>connect_ex</code>, <code>create_connection</code> and <code>getaddrinfo</code> calls replaced by ones that
+refuse.</p>
+
+<h2>What it keeps between runs</h2>
+<p>What Cutbolt keeps is in stores, which in a workspace default to folders under <code>.cutbolt</code>:</p>
+<ul>
+<li><strong>Sessions</strong> (<code>.cutbolt/store</code>): the SQLite database <code>projects.sqlite3</code>. It
+holds every saved revision of each project, with the timeline as JSON, and the request IDs and receipts of the
+changes; undo goes back through these revisions. A project's asset records hold media file paths and any titles, bins,
+tags and other metadata you give them.</li>
+<li><strong>Jobs</strong> (<code>.cutbolt/jobs</code>): the database <code>jobs.sqlite3</code>, with each background
+job's request, output paths, progress, result or failure and worker process IDs, plus a lock file.</li>
+<li><strong>Caches</strong> (<code>.cutbolt/cache</code>): checked media inspections and source indexes in
+<code>.cutbolt/cache/inspections</code>, decoded audio in its <code>audio</code> folder, and, when a request uses it,
+<code>cutbolt-cache.sqlite</code>, a cache of probes, frames, preview clips and other derived media.</li>
+</ul>
+<p>Without a workspace, a request names these folders itself, and media inspections stay in memory unless the
+<code>CUTBOLT_INSPECTION_CACHE</code> environment variable names a folder. Transcripts, export reviews, recordings and
+backups are written only when you ask for them, as new files in the folder the request names. Transcripts hold the
+words recognized and can hold the vocabulary you gave the recognizer.</p>
+<p>On <code>main</code>, not yet in a release, automatic conversion keeps converted copies of source media, up to 50
+GB by default, in <code>.cutbolt/cache/conform</code> in the workspace or, without one, under the input folder or in
+the folder the <code>CUTBOLT_CONFORM_CACHE</code> environment variable names. Also on <code>main</code>, the
+<code>cut</code> shorthand uses the current folder as its workspace when none is chosen.</p>
+
+<h2>Retention and deletion</h2>
+<p>Sessions and jobs have no expiry, Cutbolt has no command that deletes a session, and cancelling a job keeps its
+record. Checked inspections and source indexes are kept until you delete them. The decoded-audio cache and
+<code>cutbolt-cache.sqlite</code> stay within size limits by evicting their least recently used entries, and
+<code>cache.prune</code> removes entries from <code>cutbolt-cache.sqlite</code> when asked.</p>
+<p>To delete what Cutbolt keeps, delete its stores: in a workspace, the <code>.cutbolt</code> folder; otherwise the
+folders your requests named, the <code>CUTBOLT_INSPECTION_CACHE</code> folder and, on <code>main</code>, the
+conversion cache folder. Also delete any <code>.cutbolt-graphic-</code> folders that v0.4.0's
+<code>graphics.place</code> left in your output folders, once no project uses them. Delete rendered files,
+transcripts, reviews, recordings and backups as you would any other file.</p>
+<p>To remove the program, run <code>winget uninstall skulitom.Cutbolt</code> if you installed it with winget, or
+delete the files the release zip unpacked (<code>cutbolt.exe</code>, <code>LICENSE</code>, <code>README.md</code>,
+<code>THIRD_PARTY_NOTICES.md</code> and <code>docs\DEPENDENCIES.md</code>); remove the Cutbolt extension in Claude
+Desktop, or the Cutbolt plugin in Claude Code, if you installed either; if you built it with
+<code>cargo install</code>, run <code>cargo uninstall cutbolt</code>. Removing the program is a separate step from
+deleting what Cutbolt keeps: delete the stores and files as described above.</p>
+
+<h2>What is sent over the network or shared</h2>
+<p>Cutbolt contains no networking code or networking library and opens no network port. Nothing is sent to Cutbolt's
+maintainers. If a folder you or a request name is on a network share, for example a mapped drive, your operating
+system carries those reads and writes over the network.</p>
+<p>The MCP server talks only to the AI app that started it, over standard input and output. Its results go to that app
+and include command results with file paths, the names and sizes of files in a workspace folder (from
+<code>files.list</code>), PNG thumbnails of frames and contact sheets, and progress messages. That app may send all of
+this to its model provider under the provider's terms; Cutbolt cannot see or control what the app does with it.</p>
+<p>On <code>main</code>, the Claude Code plugin's instructions tell the agent that if Cutbolt is not installed and you
+agree, it can install it, either by building it with <code>cargo install --git</code>, which downloads its source from
+GitHub and its Rust dependencies from crates.io, or from a GitHub release download; the agent does that with its own
+tools. The repository also holds development tools that are not in the release download, such as a helper that
+downloads a text-to-speech model from Hugging Face when a developer runs it.</p>
+
+<h2>Contact</h2>
+<p>For questions about this page, open an issue at
+<a href="https://github.com/skulitom/Cutbolt/issues">https://github.com/skulitom/Cutbolt/issues</a>.</p>
+</article>
+
+<footer class="muted">A plain static page: no JavaScript, trackers or cookies. The site is hosted on GitHub Pages, and
+GitHub logs and stores each visitor's IP address for security purposes
+(<a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages#data-collection">GitHub's note on data collection</a>).
+Made by the Cutbolt maintainers ·
+<a href="../">Cutbolt's site</a> · <a href="https://github.com/skulitom/Cutbolt">Cutbolt on GitHub</a> ·
+<a href="https://github.com/skulitom/Cutbolt/commits/gh-pages/privacy/index.html">This page's history</a></footer>
+</main>
+</body>
+</html>
