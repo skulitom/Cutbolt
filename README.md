@@ -1,5 +1,7 @@
 # Cutbolt
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-skulitom-cutbolt-8c153c06/badge.svg)](https://www.tensorblock.co/mcp/servers/github-skulitom-cutbolt-8c153c06)
+
 Cut two shots from a recording, preview the first frame and save a lossless
 master with sample-accurate sound. Ask your agent to swap the shots by name.
 Cutbolt saves both versions and leaves the recording alone.
