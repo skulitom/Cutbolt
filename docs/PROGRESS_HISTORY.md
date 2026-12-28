@@ -1,5 +1,19 @@
 # Progress history
 
+## 28 December 2026 — Preserve color detail on native-size cuts
+
+Sequential 4:2:0 cuts use a centered two-by-two average when converting
+the decoded image back to H.264. General exports keep bilinear filtering.
+Replaying an existing job keeps the original filter and file. The MP4
+shell summary reports checked profiles, color and exact duration.
+
+The [two shell examples](FOOTAGE_EDIT.md#first-attempt-shell-check)
+passed the independent trim and reorder audits. Both used fewer estimated
+command and reply tokens than the plain FFmpeg attempts. The same-snapshot
+regression checks mean and worst-frame error and identical decoded audio.
+The full verifier and progress evidence remain at the earlier milestone.
+No points change.
+
 ## 28 December 2026 — One-call recording cuts and MP4 delivery
 
 The source build accepts half-open, sample-aligned source seconds on

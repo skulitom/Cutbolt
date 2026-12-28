@@ -135,10 +135,7 @@ struct Outputs<'a> {
 fn arguments(request: &Export, c: &Checked, o: Outputs) -> Vec<String> {
     let rate = c.project.frame_rate;
     let audio = request.streams.audio() && o.pass != Some(1);
-    let conversion = request
-        .encoder_transfer()
-        .expect("validated transfer")
-        .conversion();
+    let conversion = request.h264_conversion();
     let mut graph = format!(
         "{};{}format=rgb24,split=2[export_rgb][export_yuv];[export_yuv]{conversion}[export_video]",
         o.graph, o.picture
@@ -412,7 +409,7 @@ mod tests {
             &format!(
                 "{};[vout]format=rgb24,split=2[export_rgb][export_yuv];[export_yuv]{}[export_video];[aout]asplit=2[export_pcm][export_audio]",
                 GRAPH[10],
-                Transfer::Bt709.conversion()
+                Transfer::Bt709.conversion(ChromaFilter::Bilinear)
             )
         );
         // The delivery is output 0 (x264 finds its pass statistics by stream index), then the
@@ -465,6 +462,40 @@ mod tests {
             args.iter()
                 .any(|a| a.contains(&format!(":threads={ENCODER_THREADS},")))
         );
+    }
+
+    #[test]
+    fn block_chroma_is_explicit_in_both_delivery_paths_and_receipts() {
+        let c = checked(FPS);
+        let mut export = request(&c, Streams::AudioVideo, None);
+        assert_eq!(report(&export, &c)["video"]["chroma_filter"], "bilinear");
+        let old = json!({"compatibility":"high_hd","rate_control":H264::default().rate_control});
+        export.h264 = Some(serde_json::from_value(old).unwrap());
+        assert!(
+            export
+                .h264_conversion()
+                .contains("out_h_chr_pos=0:out_v_chr_pos=128:flags=bilinear")
+        );
+        export.h264 = Some(H264 {
+            chroma_filter: ChromaFilter::Block2x2,
+            ..H264::default()
+        });
+        for args in [
+            outputs(&c, &export, None),
+            super::super::arguments(
+                &export,
+                Path::new("input.mkv"),
+                &c.output,
+                None,
+                Path::new("."),
+            ),
+        ] {
+            assert!(
+                args.iter()
+                    .any(|s| s.contains("out_h_chr_pos=128:out_v_chr_pos=128:flags=area"))
+            );
+        }
+        assert_eq!(report(&export, &c)["video"]["chroma_filter"], "block_2x2");
     }
 
     #[test]

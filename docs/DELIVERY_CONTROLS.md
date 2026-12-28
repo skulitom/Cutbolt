@@ -49,6 +49,15 @@ The maximum bitrate is an encoder buffering constraint, not a fixed file-size ce
 
 AAC accepts exactly 192,000, 256,000 or 320,000 bits/s. Its default remains 320,000. At 320,000 the encoder codes up to 20 kHz; at the lower rates it chooses its band frame by frame, and the receipt's `audio.cutoff_hz` is `null` ([AAC peaks](EXPORT.md#aac-peaks)). This setting works for audio-only `.m4a` output as well as combined output; omit `h264` and `input_transfer` for audio-only delivery. Video-only exports must omit `aac_bitrate`. Reference exports must omit both new controls. AAC presentation duration, priming and tail-padding checks remain unchanged.
 
+## Chroma reduction
+
+For H.264 delivery, `h264.chroma_filter` defaults to `bilinear`. Choose
+`block_2x2` when four adjacent RGB pixels came from the same 4:2:0 chroma
+sample. This centers the area filter over each original two-by-two block.
+It retains left chroma siting on output. The choice applies to streamed and
+intermediate exports and appears in `video.chroma_filter`. It leaves the
+encoder's CRF, buffer settings and audio path unchanged.
+
 ## Two-pass execution and failure handling
 
 The engine renders the selected reference interval once. The first video-only analysis pass writes statistics in the export's unique owned scratch directory and discards encoded output. The second pass reads those statistics and produces the selected MP4 streams. The explicit first-pass settings avoid a separate fast-analysis configuration. Both passes have the existing 600-second tool timeout individually. Concurrent calls use separate directories and logs.

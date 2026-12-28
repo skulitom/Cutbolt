@@ -38,11 +38,15 @@ For JSON use this request. On compact MCP pass `footage.edit` as the
   at CRF 18, BT.709, stereo 48 kHz AAC with a 320 kb/s encoder target.
   Use even dimensions up to 1920 × 1080. The default timeline transfer
   is BT.709 unless the saved project declares another one.
+  For sequential, native-size 4:2:0 cuts, `profile.chroma_filter` reports
+  `block_2x2`. This averages the four pixels that shared each source color
+  sample, reducing color bleed at edges. Other layouts keep bilinear filtering.
 - The MP4 check decodes the export, validates stream profiles, frame timing,
   audio duration and padding, and rechecks source identities. The PNG shows
   the selected timeline frame before lossy encoding. `decoded_check.compared`
   is false for MP4 because decoded pixels and samples can differ. The shell
-  returns a short completed MP4 summary. JSON and MCP include the job ID,
+  returns a short MP4 summary with the checked profiles, color and duration
+  in `checked`. JSON and MCP also include the job ID,
   hash, ranges and check details. A pending job still needs a wait or retry.
 - Choose a fresh `.mkv` for a lossless FFV1/PCM master. The exact independent
   comparison below applies to short reference-to-reference cuts.
@@ -148,3 +152,42 @@ failed, check the error, fix the cause and change only `output` to a new
 MP4 or MKV filename with a free PNG sibling. This delivers the saved revision
 again without reapplying the cut. Keep the same workspace, project ID,
 request ID and original input. A changed recording needs a new import.
+
+## First-attempt shell check
+
+On 28 December 2026, fresh Codex agents each made one export attempt,
+using either `cutbolt cut` or plain FFmpeg and ffprobe on Linux. This small
+development check used the [pilot](FOOTAGE_BENCHMARK.md) source generator
+and independent auditor, with identical synthetic files in each workspace.
+Both arms had the same edit and delivery requirements, including CRF 18
+and a 320 kb/s AAC target. The agents could read help and verify the result
+but could not repair it. The October pilot and its results are separate.
+
+| Edit and tool | Shell calls | Command + reply tokens | Audit | Worst / median frame PSNR (dB) | Audio RMS error (PCM16) | Video kb/s |
+| --- | ---: | ---: | --- | ---: | ---: | ---: |
+| Trim with Cutbolt | 2 | 27 + 235 | Pass | 44.08 / 47.46 | 6.50 | 179.6 |
+| Trim with FFmpeg | 1 | 168 + 136 | Missing tags | 45.42 / 47.68 | 7.59 | 156.0 |
+| Reorder with Cutbolt | 2 | 41 + 240 | Pass | 43.96 / 47.60 | 7.62 | 179.3 |
+| Reorder with FFmpeg | 2 | 358 + 62 | Missing tags | 43.16 / 47.93 | 7.89 | 158.5 |
+
+The counts estimate visible shell traffic with `o200k_base` (external
+`js-tiktoken` 1.0.21, MIT). They include help and follow-ups. Both Cutbolt
+agents relied on the completed receipt. Both FFmpeg agents used ffprobe,
+one in the same shell call. Prompts, tool wrappers, model reasoning and
+answers are excluded. Billing and total model usage were unavailable.
+
+All four files preserved source hashes, frame order and audio timing.
+FFmpeg 7.1.5 left transfer and primaries unspecified on the plain attempts
+despite explicit output options. Cutbolt also set them on the encoder input
+frames. Cutbolt had lower audio error. Plain FFmpeg had higher median
+picture similarity to the auditor's FFmpeg RGB decode and used fewer
+video bits. These two examples cannot establish general cost, speed
+or visual quality across footage.
+
+Two earlier Cutbolt reorder attempts during development also passed the
+media audit. The first needed four shell calls and 4,282 command and reply
+bytes after a short wait expired and a follow-up lacked its workspace.
+Its bilinear conversion scored 37.64 / 43.39 dB. After the wait and chroma
+changes, a three-call attempt including ffprobe took 355 estimated tokens.
+Making the checked profile and duration visible in the receipt preceded
+the two final Cutbolt trials above.

@@ -16,7 +16,7 @@ mod sequence;
 mod settings;
 mod stream;
 pub use gif::{Gif, GifTiming};
-pub use settings::{Compatibility, H264, RateControl};
+pub use settings::{ChromaFilter, Compatibility, H264, RateControl};
 /// Export profile: `reference` (FFV1/bgr0 and PCM16 `.mkv`, audio-only `.wav`), `h264_aac` (`.mp4` at the timeline's native rate, audio-only `.m4a`), `png_mov` (PNG RGB and optional PCM16 `.mov`), `png_sequence` (new `.frames` directory of numbered PNGs, manifest and optional WAV; Windows only), `gif` (animated `.gif`, video only, each frame's exact colors; a frame over 256 colors is refused).
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, schemars::JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -59,13 +59,18 @@ fn aac_cutoff(bitrate: u32) -> Option<u32> {
     (bitrate == 320000).then_some(AAC_CUTOFF_HZ)
 }
 impl Transfer {
-    fn filter(self) -> String {
-        format!("format=rgb24,{}", self.conversion())
-    }
-    /// The conversion of packed RGB24 to limited-range BT.709 YUV 4:2:0.
-    fn conversion(self) -> String {
+    /// Convert packed RGB24 to limited-range BT.709 YUV 4:2:0.
+    fn conversion(self, filter: ChromaFilter) -> String {
+        // The indexed and conform decoders replicate one chroma pair across a
+        // 2x2 block. Center the area kernel over those same four pixels so it
+        // does not mix in adjacent blocks. The recovered samples keep their
+        // original left chroma location in the bitstream.
+        let (kernel, horizontal) = match filter {
+            ChromaFilter::Bilinear => ("bilinear", 0),
+            ChromaFilter::Block2x2 => ("area", 128),
+        };
         let matrix = format!(
-            "scale=in_range=pc:out_range=tv:out_color_matrix=bt709:out_h_chr_pos=0:out_v_chr_pos=128:flags=bilinear+accurate_rnd:threads={ENCODER_THREADS},format=yuv420p,setparams=range=limited:colorspace=bt709:color_primaries=bt709:color_trc=bt709"
+            "scale=in_range=pc:out_range=tv:out_color_matrix=bt709:out_h_chr_pos={horizontal}:out_v_chr_pos=128:flags={kernel}+accurate_rnd:threads={ENCODER_THREADS},format=yuv420p,setparams=range=limited:colorspace=bt709:color_primaries=bt709:color_trc=bt709"
         );
         match self {
             Self::Bt709 => matrix,
@@ -184,6 +189,11 @@ impl Export {
     }
     fn encoder_transfer(&self) -> Option<Transfer> {
         self.working_delivery_transfer().or_else(|| self.transfer())
+    }
+    fn h264_conversion(&self) -> String {
+        self.encoder_transfer()
+            .expect("validated transfer")
+            .conversion(self.h264.unwrap_or_default().chroma_filter)
     }
     fn extension(&self) -> &'static str {
         match (self.profile, self.streams) {
@@ -478,10 +488,7 @@ fn arguments(
         if request.streams.video() {
             args.extend([
                 "-vf".into(),
-                request
-                    .encoder_transfer()
-                    .expect("validated transfer")
-                    .filter(),
+                format!("format=rgb24,{}", request.h264_conversion()),
             ]);
         }
         args.extend(h264_options(request, pass, scratch, output));

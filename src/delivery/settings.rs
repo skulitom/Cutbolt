@@ -101,6 +101,18 @@ impl RateControl {
     }
 }
 
+/// How to reduce RGB chroma to 4:2:0 for H.264.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ChromaFilter {
+    /// General-purpose bilinear filtering for mixed material.
+    #[default]
+    Bilinear,
+    /// Average each 2x2 block reconstructed from a single source chroma pair.
+    #[serde(rename = "block_2x2")]
+    Block2x2,
+}
+
 /// Explicit H.264 encoder settings; omitting them selects high_hd with CRF 18, 12000000 bits/s maximum and a 24000000-bit buffer.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -109,11 +121,15 @@ pub struct H264 {
     pub compatibility: Compatibility,
     /// Quality or two-pass bitrate control.
     pub rate_control: RateControl,
+    /// Chroma reduction. Default bilinear. Use block_2x2 for native-size cuts from 4:2:0 footage.
+    #[serde(default)]
+    pub chroma_filter: ChromaFilter,
 }
 impl Default for H264 {
     fn default() -> Self {
         Self {
             compatibility: Compatibility::HighHd,
+            chroma_filter: ChromaFilter::default(),
             rate_control: RateControl::Quality {
                 crf: 18,
                 maximum_bitrate: 12_000_000,
@@ -168,7 +184,7 @@ impl H264 {
             .unwrap_or("unsupported");
         let mut report = json!({"codec":"h264","encoder":"libx264","slice_threads":ENCODER_THREADS,"cpu_independent":true,"profile":self.compatibility.decoded_profile(),"level":level,"preset":"medium",
             "compatibility":self.compatibility,"rate_control":self.rate_control,"maximum_bitrate":self.rate_control.maximum(),"buffer_size":self.rate_control.buffer(),
-            "pixel_format":"yuv420p","matrix":"bt709","primaries":"bt709","transfer":"bt709","range":"limited","chroma_location":"left","chroma_filter":"bilinear",
+            "pixel_format":"yuv420p","matrix":"bt709","primaries":"bt709","transfer":"bt709","range":"limited","chroma_location":"left","chroma_filter":self.chroma_filter,
             "gop_frames":gop(rate),"b_frames":self.compatibility.b_frames(),"reference_frames":self.compatibility.references()});
         if let RateControl::Quality { crf, .. } = self.rate_control {
             report["crf"] = json!(crf);

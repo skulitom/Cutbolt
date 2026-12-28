@@ -230,6 +230,8 @@ def mp4_cuts(root):
         # audio clock, correlation, RMS error, stream profile and both source hashes.
         audit = footage.audit(inputs, workspace, task)
         assert audit["passed"], audit
+        assert result["profile"]["chroma_filter"] == "block_2x2"
+        assert result["checked"] == f"H.264 High, BT.709, AAC LC, {seconds}s"
         png = footage.decode(workspace / result["preview"])
         assert footage.counters(png) == [(0, preview_source_frame)]
 
@@ -243,11 +245,27 @@ def mp4_cuts(root):
         return reply
 
     help_text = subprocess.check_output([EXE, "cut", "--help"], cwd=reorder, timeout=15)
-    assert len(help_text) <= 400 and b"--keep" in help_text and b"CRF" in help_text
+    assert len(help_text) <= 320 and b"--keep" in help_text and b"CRF" in help_text
     assert not (reorder / ".cutbolt").exists()
     cut = complete(reorder, shell)
     check(reorder, "reorder", cut, ["late", "early", "middle"], 5, 200)
     assert shell()["revision"] == 1
+
+    # Compare the same snapshot at the same CRF, varying only chroma reduction.
+    # Check the worst frame and the mean error without fixing a codec-specific PSNR.
+    baseline = call("export.run", workspace=reorder, project=dict(project_id="recut", revision=1),
+                    profile="h264_aac", streams="audio_video", output="bilinear.mp4")
+    assert baseline["video"]["chroma_filter"] == "bilinear"
+    expected = footage.assembly(inputs, "reorder")[0].astype(np.float32)
+
+    def errors(name):
+        frames = footage.decode(reorder / name)
+        assert frames.shape == expected.shape
+        return ((frames - expected)**2).mean(axis=(1, 2, 3))
+
+    default, blocks = errors("bilinear.mp4"), errors("delivery.mp4")
+    assert blocks.max() < default.max() and blocks.mean() < default.mean()
+    assert footage.decode(reorder / "delivery.mp4", True).tobytes() == footage.decode(reorder / "bilinear.mp4", True).tobytes()
 
     request = dict(project_id="trim", request_id="select", path="a.mov", output="delivery.mp4",
                    edits=[dict(target="intro", start=1, end=4)], preview_frame=74, expect_frames=75)

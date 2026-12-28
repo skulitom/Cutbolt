@@ -2,7 +2,7 @@
 //! The edit and its exports are separate commits. An immutable edit can be delivered again
 //! under a fresh output name. Neither a replay nor an old file is proof of a current delivery.
 use crate::{
-    Result, error, jobs, media,
+    Result, delivery, error, jobs, media,
     model::{Asset, Clip, Decode, Operation, Project},
     preview, registry, render, scene, store,
     time::Time,
@@ -115,9 +115,9 @@ impl Cut {
 pub fn cut_help() -> Value {
     json!({
         "cut":"cutbolt cut PROJECT --from FILE --keep NAME START END [--keep ...] --out NEW.mp4",
-        "time":"Source seconds [start,end) or --clip NAME FIRST_FRAME COUNT.",
-        "output":"H.264 High CRF18 BT.709, AAC stereo 48kHz target 320kb/s or .mkv FFV1/PCM. Saves PNG + rev 1.",
-        "revise":"--rev 1 --move NAME INDEX (0 first) or --keep"
+        "time":"Source seconds [start,end) or --clip NAME FRAME COUNT",
+        "output":"Checked H.264 High CRF18 BT.709 + AAC stereo 48kHz target 320k, or .mkv FFV1/PCM",
+        "revise":"--rev 1 --move NAME INDEX (0 first)"
     })
 }
 
@@ -156,6 +156,7 @@ pub fn shell_result(mut result: Value) -> Value {
                     | "current_revision"
                     | "warning"
                     | "status"
+                    | "checked"
                     | "output"
                     | "preview"
                     | "frames"
@@ -366,6 +367,38 @@ fn recording(id: &str, file: &Path, root: &Path) -> Result<Project> {
     });
     project.validate()?;
     Ok(project)
+}
+
+// Only undo the decoder's 2x2 chroma expansion when the edit leaves
+// the source grid intact. Other layouts keep the ordinary export filter.
+fn source_blocks(project: &Project, root: &Path) -> Result<bool> {
+    let [asset] = project.assets.as_slice() else {
+        return Ok(false);
+    };
+    if project.tracks.is_some() || project.working_context().is_some() {
+        return Ok(false);
+    }
+    match &asset.decode {
+        Some(Decode::Direct { .. }) => Ok(true),
+        Some(Decode::Converted { recipe }) if recipe.source.geometry.is_none() => {
+            let path = media::project_file(Path::new(&asset.path), root)?;
+            let metadata = media::probe(&path)?;
+            Ok(metadata["streams"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|s| s["codec_type"] == "video")
+                .is_some_and(|v| {
+                    v["width"] == project.width
+                        && v["height"] == project.height
+                        && matches!(
+                            v["pix_fmt"].as_str(),
+                            Some("yuv420p" | "yuvj420p" | "yuv420p10le")
+                        )
+                }))
+        }
+        _ => Ok(false),
+    }
 }
 
 fn matches_file(path: &Path, digest: &Value) -> Result<()> {
@@ -610,7 +643,8 @@ impl Edit {
         let rate = original.frame_rate;
         let ops = self.operations(rate)?;
         let edited = original.apply(original.revision, ops.clone())?;
-        let frames = edited.duration()?.units(rate)?;
+        let duration = edited.duration()?;
+        let frames = duration.units(rate)?;
         if self.expect_frames.is_some_and(|n| n != frames) {
             return Err(error(
                 "FRAME_COUNT_MISMATCH",
@@ -651,7 +685,13 @@ impl Edit {
                 "output_root":self.output_root,"output":staging.0.join("output.mp4"),
                 "profile":"h264_aac","streams":"audio_video",
                 "input_transfer":edited.transfer.unwrap_or(crate::color::Transfer::Bt709)});
-            let plan = serde_json::from_value::<crate::delivery::Export>(args.clone())?.plan()?;
+            if source_blocks(&edited, &self.input_root)? {
+                args["h264"] = json!(delivery::H264 {
+                    chroma_filter: delivery::ChromaFilter::Block2x2,
+                    ..delivery::H264::default()
+                });
+            }
+            let plan = serde_json::from_value::<delivery::Export>(args.clone())?.plan()?;
             args["command"] = json!("export.run");
             args["output"] = json!(self.output);
             export = Some(args);
@@ -725,7 +765,21 @@ impl Edit {
         let job_request = format!("{:x}", Sha256::digest(key));
         let ticket = if let Some(args) = export {
             // The preflight snapshot was just checked against the saved revision.
-            jobs::start_command(&self.job_root, &job_request, args)
+            match jobs::start_command(&self.job_root, &job_request, args.clone()) {
+                // A job created before the block filter was introduced still
+                // belongs to its original payload. Only an exact replay can match.
+                Err(e)
+                    if replay && e.code == "REQUEST_ID_CONFLICT" && args.get("h264").is_some() =>
+                {
+                    let mut previous = args;
+                    previous
+                        .as_object_mut()
+                        .expect("export request")
+                        .remove("h264");
+                    jobs::start_command(&self.job_root, &job_request, previous)
+                }
+                result => result,
+            }
         } else {
             jobs::start(
                 &self.job_root,
@@ -760,11 +814,15 @@ impl Edit {
             matches_file(&png, &picture["sha256"]).map_err(recover)?;
             result["size"] = json!([edited.width, edited.height]);
             if extension == "mp4" {
+                // Completed export.run jobs checked the decoded profile, tags
+                // and presentation clock. Keep this visible in the shell too.
+                result["checked"] = json!(format!("H.264 High, BT.709, AAC LC, {duration}s"));
                 result["decoded_check"] = json!({"compared":false,
                     "reason":"Lossy MP4. Export checks decoded streams and timing, not pixel or sample equality.",
                     "decoded_audio_samples":receipt["verification"]["decoded_audio_samples"],
                     "audio_tail_padding_samples":receipt["verification"]["audio_tail_padding_samples"]});
                 result["profile"] = json!({"video":"H.264","crf":receipt["video"]["crf"],
+                    "chroma_filter":receipt["video"]["chroma_filter"],
                     "audio":"AAC","aac_bitrate":receipt["audio"]["bitrate"],
                     "sample_rate":48000,"channels":2,"transfer":receipt["video"]["transfer"]});
             } else {
