@@ -12,10 +12,12 @@ import argparse
 import base64
 import budgets
 import footage_benchmark as footage
+import footage_sources
 from fractions import Fraction as F
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -204,10 +206,34 @@ def named_cuts(space, rgb, pcm):
     check(replay, early + late)
 
 
+def reject_oversized_mp4(workspace):
+    """A canvas outside the delivery preset must not trigger source conversion."""
+    workspace.mkdir(parents=True)
+    source = footage_sources.encode(workspace, "wide", codec="hevc", pix_fmt="yuv420p10le",
+                                    size=(1922, 64), count=10, rate=F(25), container="mov",
+                                    audio_codec="pcm_s16le")
+    cache = workspace / "conversion"
+    # A normalization attempt would fail with LIMIT_EXCEEDED before the
+    # export plan could explain that the canvas does not fit.
+    process = subprocess.run([EXE, "cut", "wide", "--from", source["path"], "--clip", "first",
+                              "0", "5", "--out", "wide.mp4"], cwd=workspace,
+                             env=dict(os.environ, CUTBOLT_CONFORM_CACHE=str(cache),
+                                      CUTBOLT_CONFORM_CACHE_BYTES="1"),
+                             capture_output=True, timeout=60)
+    reply = json.loads(process.stdout)
+    assert process.returncode == 1 and reply["error"]["code"] == "INVALID_EXPORT", reply
+    assert "1920x1080" in reply["error"]["message"] and "1922x64" in reply["error"]["message"]
+    assert not cache.exists() and not (workspace / "wide.mp4").exists()
+    assert not (workspace / "wide.png").exists()
+    assert footage.identity(workspace / source["path"])["sha256"] == source["sha256"]
+    call("session.get", workspace=workspace, project_id="wide", error="STORE_NOT_FOUND")
+
+
 def mp4_cuts(root):
     """Exercise the shell and compact MCP routes against the independent footage pilot."""
     inputs, reorder, trim = root / "inputs", root / "reorder", root / "trim"
     manifest = footage.prepare(inputs)
+    reject_oversized_mp4(root / "oversized")
     for workspace in (reorder, trim):
         workspace.mkdir()
         for name in manifest["sources"]:

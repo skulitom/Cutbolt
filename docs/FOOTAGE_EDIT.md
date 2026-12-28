@@ -36,8 +36,11 @@ For JSON use this request. On compact MCP pass `footage.edit` as the
   clocks, use [media preparation](USAGE.md#preparing-camera-and-phone-files).
 - A fresh `.mp4` requests the [H.264 High preset](EXPORT.md#fixed-delivery-preset)
   at CRF 18, BT.709, stereo 48 kHz AAC with a 320 kb/s encoder target.
-  Use even dimensions up to 1920 × 1080. The default timeline transfer
-  is BT.709 unless the saved project declares another one.
+  Use even dimensions up to 1920 × 1080. If the canvas is too large,
+  the command stops before preparing a conversion. Choose a reference MKV
+  to keep the source dimensions or resize explicitly during preparation.
+  The default timeline transfer is BT.709 unless the saved project declares
+  another one.
   For sequential, native-size 4:2:0 cuts, `profile.chroma_filter` reports
   `block_2x2`. This averages the four pixels that shared each source color
   sample, reducing color bleed at edges. Other layouts keep bilinear filtering.

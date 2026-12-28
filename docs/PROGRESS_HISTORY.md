@@ -1,5 +1,16 @@
 # Progress history
 
+## 28 December 2026 — Reject oversized MP4 cuts before preparation
+
+An unsupported MP4 canvas now fails on the initial recording probe.
+Saved revisions also check the H.264 level and dimensions before
+normalization. A 1922 × 64 Main10 fixture with a one-byte conversion
+budget used to report a storage limit. It now reports the actual size
+and 1920 × 1080 limit without creating the conversion cache or a
+delivery. A manual check reproduced the early refusal on a saved MKV
+project and confirmed the MKV hash stayed unchanged. The full verifier
+and progress evidence remain at the earlier milestone. No points change.
+
 ## 28 December 2026 — Preserve color detail on native-size cuts
 
 Sequential 4:2:0 cuts use a centered two-by-two average when converting

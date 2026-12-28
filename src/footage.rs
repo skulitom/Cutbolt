@@ -255,7 +255,7 @@ fn seconds(frames: u64, rate: Time) -> Result<Time> {
     Time::new(frames, 1)?.times(Time::new(rate.den, rate.num)?)
 }
 
-fn recording(id: &str, file: &Path, root: &Path) -> Result<Project> {
+fn recording(id: &str, file: &Path, root: &Path, mp4: bool) -> Result<Project> {
     let path = media::allowed_file(file, root)?;
     let info = media::probe(&path)?;
     let streams = info["streams"]
@@ -283,6 +283,11 @@ fn recording(id: &str, file: &Path, root: &Path) -> Result<Project> {
             .ok_or_else(|| invalid("Missing video dimensions"))
     };
     let (width, height) = (dimension("width")?, dimension("height")?);
+    // This shortcut never resizes. Reject an incompatible canvas before
+    // hashing, indexing or inspecting the whole recording.
+    if mp4 {
+        delivery::H264::default().validate_dimensions(width, height)?;
+    }
     let relative = path
         .strip_prefix(root.canonicalize()?)
         .ok()
@@ -631,7 +636,9 @@ impl Edit {
             _ => return Err(invalid("output must end in .mkv or .mp4")),
         };
         let original = match (&self.path, self.expected_revision, &self.expected_order) {
-            (Some(path), None, None) => recording(&self.project_id, path, &self.input_root)?,
+            (Some(path), None, None) => {
+                recording(&self.project_id, path, &self.input_root, extension == "mp4")?
+            }
             (None, Some(rev), None) => store::get(&self.store_root, &self.project_id, Some(rev))?,
             (None, None, Some(names)) => self.for_reorder(names)?,
             _ => {
@@ -641,6 +648,11 @@ impl Edit {
             }
         };
         let rate = original.frame_rate;
+        // Revisions skip recording(), and only the indexed clock can
+        // establish the required H.264 level. Check before normalization.
+        if extension == "mp4" {
+            delivery::H264::default().validate(original.width, original.height, rate)?;
+        }
         let ops = self.operations(rate)?;
         let edited = original.apply(original.revision, ops.clone())?;
         let duration = edited.duration()?;

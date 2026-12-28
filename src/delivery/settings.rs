@@ -139,8 +139,7 @@ impl Default for H264 {
     }
 }
 impl H264 {
-    pub(super) fn validate(self, width: u32, height: u32, rate: Time) -> Result<()> {
-        self.compatibility.level(width, height, rate)?;
+    pub(crate) fn validate_dimensions(self, width: u32, height: u32) -> Result<()> {
         let baseline = self.compatibility == Compatibility::Baseline720p;
         let (w, h) = if baseline { (1280, 720) } else { (1920, 1080) };
         if width < 2
@@ -150,10 +149,16 @@ impl H264 {
             || !width.is_multiple_of(2)
             || !height.is_multiple_of(2)
         {
-            return Err(invalid(
-                "H.264 requires even dimensions inside the chosen compatibility profile; no automatic resize",
-            ));
+            return Err(invalid(&format!(
+                "H.264 needs even dimensions up to {w}x{h}. Resize the {width}x{height} canvas before export or use a reference MKV."
+            )));
         }
+        Ok(())
+    }
+    pub(crate) fn validate(self, width: u32, height: u32, rate: Time) -> Result<()> {
+        self.compatibility.level(width, height, rate)?;
+        self.validate_dimensions(width, height)?;
+        let baseline = self.compatibility == Compatibility::Baseline720p;
         let max = self.rate_control.maximum();
         let buffer = self.rate_control.buffer();
         let (max_cap, buffer_cap) = if baseline {
