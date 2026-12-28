@@ -6,13 +6,26 @@ Cutbolt saves both versions and leaves the recording alone.
 
 Use it through JSON commands, a Rust library or MCP over stdio. The engine runs on your machine, preserves source media, and needs no account or hosted service.
 
+## Cut a recording in one command
+
+With the source build on PATH, run this in the folder with your recording.
+
+```text
+cutbolt cut demo --from talk.mp4 --keep answer 8 10 --keep intro 1 3 --out delivery.mp4
+```
+
+This plays seconds 8–10, then 1–3, with matching sound. End times are exclusive.
+The command saves revision 1, writes a PNG preview and checks the MP4 before
+reporting `completed`. Use `cutbolt cut --help` for the short syntax.
+See [source limits and retries](docs/FOOTAGE_EDIT.md) for supported
+H.264/HEVC recordings and lossless MKV files.
+
 ## Try a one-second recut
 
 With Rust, a C toolchain, FFmpeg and ffprobe installed, run
 `cargo build --locked --bin cutbolt` in this checkout. In PowerShell, use a
 fresh folder containing [the two-second sample](docs/FOOTAGE_EDIT.md) and
-the executable from `target/debug`. This source-build shortcut accepts
-reference FFV1 video with stereo PCM audio.
+the executable from `target/debug`. The sample uses reference FFV1 video with stereo PCM audio.
 
 ```powershell
 '{"command":"footage.edit","project_id":"show","request_id":"select","path":"source.mkv","edits":[{"target":"night","start_frame":25,"frames":15},{"target":"day","start_frame":5,"frames":10}],"expect_frames":25,"output":"first.mkv"}' | ./cutbolt --workspace "$PWD"

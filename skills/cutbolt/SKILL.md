@@ -52,6 +52,17 @@ $PLACEHOLDERS with actual input or result values before calling. They are docume
 slots, not engine syntax. Use fresh request IDs for distinct edits; keep the same ID and
 identical arguments when retrying an uncertain edit.
 
+## Simple trim or reorder
+
+For one H.264/HEVC recording or reference FFV1/PCM master with known ranges,
+call cutbolt_run with command footage.edit. In arguments supply project_id,
+request_id, path, output (new .mp4 or .mkv) and edits in playback order.
+Each edit takes a unique target name and start and end in source seconds
+(end excluded), or start_frame and frames. Use exact frame and audio boundaries.
+This saves revision 1, previews a PNG and queues delivery. Check status and
+follow next if pending. MP4 uses H.264 High CRF 18 and stereo 48 kHz AAC
+at a 320 kb/s target, up to 1920 by 1080. For other edits continue below.
+
 ## Start a cut
 
 Inspect the source before choosing the project clock and canvas. $SOURCE is a workspace

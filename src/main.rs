@@ -6,7 +6,7 @@ use std::{
     path::PathBuf,
 };
 
-const USAGE: &str = "Usage: cutbolt --version | [--workspace DIR] [doctor | capabilities | mcp [--tools edit|core|full] | request.json]";
+const USAGE: &str = "Usage: cutbolt --version | [--workspace DIR] [cut --help | doctor | capabilities | mcp [--tools edit|core|full] | request.json]";
 
 /// An optional leading `--workspace DIR`, else CUTBOLT_WORKSPACE.
 fn workspace_path(args: &mut Vec<OsString>) -> Result<Option<PathBuf>> {
@@ -30,7 +30,11 @@ fn execute(args: &[OsString], workspace: Option<&Workspace>) -> Result<Value> {
         && verb == "cut"
         && !tail.is_empty()
     {
-        return handle_json(cutbolt::footage::cli(tail)?, workspace);
+        if tail.len() == 1 && (tail[0] == "--help" || tail[0] == "-h") {
+            return Ok(cutbolt::footage::cut_help());
+        }
+        return handle_json(cutbolt::footage::cli(tail)?, workspace)
+            .map(cutbolt::footage::shell_result);
     }
     if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
         return Ok(cutbolt::footage::help(USAGE));
@@ -104,8 +108,10 @@ fn main() {
         if args.len() == 1 && args[0] == "doctor" {
             return Ok(Some(cutbolt::doctor::inspect(path.as_deref())));
         }
-        let path =
-            path.or_else(|| (args.len() > 1 && args[0] == "cut").then(|| PathBuf::from(".")));
+        let path = path.or_else(|| {
+            (args.len() > 1 && args[0] == "cut" && args[1] != "--help" && args[1] != "-h")
+                .then(|| PathBuf::from("."))
+        });
         let workspace = path.map(|p| Workspace::open(&p)).transpose()?;
         // Workspace caches stay together even when a request selects a narrower input root.
         // Explicit environment settings win. Queue workers inherit both locations.

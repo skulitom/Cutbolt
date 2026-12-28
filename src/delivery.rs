@@ -65,7 +65,7 @@ impl Transfer {
     /// The conversion of packed RGB24 to limited-range BT.709 YUV 4:2:0.
     fn conversion(self) -> String {
         let matrix = format!(
-            "scale=in_range=pc:out_range=tv:out_color_matrix=bt709:out_h_chr_pos=0:out_v_chr_pos=128:flags=bilinear+accurate_rnd:threads={ENCODER_THREADS},format=yuv420p"
+            "scale=in_range=pc:out_range=tv:out_color_matrix=bt709:out_h_chr_pos=0:out_v_chr_pos=128:flags=bilinear+accurate_rnd:threads={ENCODER_THREADS},format=yuv420p,setparams=range=limited:colorspace=bt709:color_primaries=bt709:color_trc=bt709"
         );
         match self {
             Self::Bt709 => matrix,
@@ -287,6 +287,10 @@ impl Export {
         selected.frame_rate = rate;
         selected.preview_scale = None;
         Ok((selected, range))
+    }
+    /// Validate profile, range and sources before a saved edit is committed.
+    pub(crate) fn plan(&self) -> Result<render::Plan> {
+        Ok(self.check()?.reference)
     }
     fn check(&self) -> Result<Checked> {
         let (project, range) = self.selected()?;

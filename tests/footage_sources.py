@@ -72,7 +72,9 @@ def encode(root, name, *, codec="h264", rate=Fraction(30), count=150, size=(160,
              if codec == "prores" else ["-c:v", "ffv1", "-level", "3"])
     audio_codec = audio_codec or ("pcm_s16le" if codec in {"prores", "ffv1"} else "aac")
     command = [FFMPEG, "-v", "error", "-nostdin", "-n", "-f", "rawvideo", "-pixel_format", "rgb24",
-               "-video_size", f"{size[0]}x{size[1]}", "-framerate", str(rate), "-i", "pipe:0",
+               "-video_size", f"{size[0]}x{size[1]}", "-framerate", str(rate),
+               # Carry the declared SDR tags through filtering on FFmpeg 7.1 too.
+               "-color_primaries", "bt709", "-color_trc", "bt709", "-i", "pipe:0",
                *([] if audio_offset is None else ['-itsoffset', str(audio_offset)]),
                "-i", str(audio), "-map", "0:v:0", "-map", "1:a:0", "-threads", "2", *video,
                "-pix_fmt", pix_fmt, "-color_primaries", "bt709", "-color_trc", "bt709",

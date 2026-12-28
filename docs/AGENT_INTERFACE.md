@@ -8,9 +8,10 @@ Give a source path on the first call. To reorder named clips, give
 you need to check a revision or target. For example,
 `"edits":[{"target":"detail","to_index":0}]` moves detail to the front
 and preserves its range. To trim, pin `expected_revision` and give
-`start_frame` and `frames`.
-Use a new request ID and a free MKV name for each new edit.
-The PNG is returned inline. The lossless export uses the render queue.
+`start_frame` and `frames` or a half-open range in source seconds such as
+`{"target":"intro","start":1,"end":3}`. Use a new request ID and a free
+MP4 or MKV filename for each edit. The PNG is returned inline. Check the
+queued export's `status` before reporting delivery.
 
 `project.working_space` is a saved operation with `working_space: {bits: 8|16,
 light: "encoded"|"linear"}` or null. Nondefault modes retain precision through

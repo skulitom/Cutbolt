@@ -2,8 +2,50 @@
 
 The source build's `footage.edit` command uses the existing session store,
 frame preview and render queue. Use Windows or Linux with FFmpeg and
-ffprobe available. The example uses a 25 fps lossless reference recording.
-For other sources see [media preparation](USAGE.md).
+ffprobe available. Use `cutbolt cut --help` for the short syntax.
+
+## From recording to MP4
+
+Run this in the folder with a supported recording at least ten seconds long.
+
+```text
+cutbolt cut demo --from talk.mp4 --keep answer 8 10 --keep intro 1 3 --out delivery.mp4
+```
+
+Each `--keep NAME START END` selects source seconds from START up to, excluding,
+END. Use unique names in playback order. Here the first two seconds come
+from the answer and the next two from the introduction. Times accept whole
+seconds, decimals and fractions. Both ends must fall on whole video frames
+and 48 kHz samples. A later `--rev 1 --keep intro 1 2` trims the saved intro
+using the same source clock. Existing frame-based flags still use counts.
+
+For JSON use this request. On compact MCP pass `footage.edit` as the
+`cutbolt_run` command and the remaining fields as `arguments`.
+
+```json
+{"command":"footage.edit","project_id":"demo","request_id":"select","path":"talk.mp4","edits":[{"target":"answer","start":8,"end":10},{"target":"intro","start":1,"end":3}],"output":"delivery.mp4"}
+```
+
+- Import keeps the native frame rate and canvas. Use one video stream and
+  at most one audio stream. [Eligible H.264/HEVC](DIRECT_SOURCES.md) uses
+  indexed decoding. Other supported constant-rate originals can use the
+  [normalization cache](AUTOMATIC_PREPARATION.md) when the entire source
+  fits the same size, duration and clock. This may prepare the whole recording
+  before preview. It uses the existing SDR recipe, including BT.709 defaults
+  for missing tags. For explicit interpretation, rotation, resizing or other
+  clocks, use [media preparation](USAGE.md#preparing-camera-and-phone-files).
+- A fresh `.mp4` requests the [H.264 High preset](EXPORT.md#fixed-delivery-preset)
+  at CRF 18, BT.709, stereo 48 kHz AAC with a 320 kb/s encoder target.
+  Use even dimensions up to 1920 × 1080. The default timeline transfer
+  is BT.709 unless the saved project declares another one.
+- The MP4 check decodes the export, validates stream profiles, frame timing,
+  audio duration and padding, and rechecks source identities. The PNG shows
+  the selected timeline frame before lossy encoding. `decoded_check.compared`
+  is false for MP4 because decoded pixels and samples can differ. The shell
+  returns a short completed MP4 summary. JSON and MCP include the job ID,
+  hash, ranges and check details. A pending job still needs a wait or retry.
+- Choose a fresh `.mkv` for a lossless FFV1/PCM master. The exact independent
+  comparison below applies to short reference-to-reference cuts.
 
 ## Shell arguments
 
@@ -61,7 +103,7 @@ to zero. Source ranges must start and end on whole video frames and exact
 contains the whole recording.
 
 On a completed export, `reopened_revisions` lists the two checked states.
-For a direct, single-source sequence with up to 128 MiB of decoded source and
+For a sequential FFV1/PCM source and MKV export with up to 128 MiB of decoded source and
 output RGB and stereo PCM combined, `decoded_check` compares every selected
 frame and sample with the source and checks the PNG against the requested
 output frame. For larger or transformed projects, read `compared` and
@@ -93,13 +135,16 @@ The undo saves revision 3. Both previous exports remain on disk.
 ## Recovery
 
 An edit, preview file and queued movie have separate commit points.
-If the queue needs over ten seconds, follow `next` with `job.wait`. A queued
+The shell waits up to 120 seconds for the queue. If pending, repeat the
+same command in the same workspace. JSON and MCP wait ten seconds by
+default (set `wait_seconds` from 1 through 120). Follow `next` with
+`job.wait` using the same workspace or explicit `job_root`. A queued
 ticket alone does not confirm delivery. If a reply is lost, retry the
 identical request. A replay can report an older revision than the current
 head. Inspect `session.history` before making another change.
 
 An occupied destination is never overwritten. If a file changed or a job
 failed, check the error, fix the cause and change only `output` to a new
-MKV filename with a free PNG sibling. This delivers the saved revision
+MP4 or MKV filename with a free PNG sibling. This delivers the saved revision
 again without reapplying the cut. Keep the same workspace, project ID,
 request ID and original input. A changed recording needs a new import.

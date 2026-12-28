@@ -1399,7 +1399,15 @@ pub(crate) fn run_with_quota(
         "-i".into(),
         raw_audio.to_string_lossy().into_owned(),
         "-vf".into(),
-        "setsar=1".into(),
+        // FFmpeg 7.1 can discard output-only primaries and transfer flags.
+        // Tag the already normalized pixels on the frame entering the encoder.
+        match recipe.working_transfer {
+            Some(transfer) => format!(
+                "setsar=1,setparams=range=full:colorspace=gbr:color_primaries=bt709:color_trc={}",
+                transfer.tag()
+            ),
+            None => "setsar=1".into(),
+        },
         "-c:v".into(),
         "ffv1".into(),
         "-level".into(),

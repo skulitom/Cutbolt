@@ -15,6 +15,10 @@ Qualifying H.264/HEVC 8-bit 4:2:0 originals work directly at the project's exact
 
 ## Footage workflows
 
+For a simple trim or reorder, run `cutbolt cut --help` in the footage folder.
+The [single-call editor](docs/FOOTAGE_EDIT.md) accepts named source ranges in
+seconds or frames, saves a revision and PNG, and checks MP4 or MKV delivery.
+
 - [Talking-head recut](skills/recut-talking-head/SKILL.md): tighten pauses/fillers from a supplied transcript, caption and deliver.
 - [Screen tutorial](skills/screen-tutorial/SKILL.md): place a title, adjust loudness and export.
 - [Interview multicam](skills/interview-multicam/SKILL.md): edit already-synchronized camera sources with an explicit audio policy.

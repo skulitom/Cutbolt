@@ -11,6 +11,7 @@ from engine import ENGINE
 import argparse
 import base64
 import budgets
+import footage_benchmark as footage
 from fractions import Fraction as F
 import hashlib
 import json
@@ -203,6 +204,96 @@ def named_cuts(space, rgb, pcm):
     check(replay, early + late)
 
 
+def mp4_cuts(root):
+    """Exercise the shell and compact MCP routes against the independent footage pilot."""
+    inputs, reorder, trim = root / "inputs", root / "reorder", root / "trim"
+    manifest = footage.prepare(inputs)
+    for workspace in (reorder, trim):
+        workspace.mkdir()
+        for name in manifest["sources"]:
+            shutil.copyfile(inputs / name, workspace / name)
+
+    def complete(workspace, invoke):
+        result = invoke()
+        if result["status"] != "completed":
+            waited = call("job.wait", workspace=workspace, job_id=result["job_id"], timeout_seconds=120)
+            assert waited["status"] == "completed", waited
+            result = invoke()  # Replay the same edit for the completed delivery receipt.
+        assert result["status"] == "completed" and result["revision"] == 1, result
+        return result
+
+    def check(workspace, task, result, order, seconds, preview_source_frame):
+        assert result["order"] == order
+        assert result["frames"] == seconds * footage.FPS and result["samples"] == seconds * footage.RATE
+        assert result["output"] == "delivery.mp4" and result["preview"] == "delivery.png"
+        # The MP4 is lossy. Check every frame's source counter and similarity,
+        # audio clock, correlation, RMS error, stream profile and both source hashes.
+        audit = footage.audit(inputs, workspace, task)
+        assert audit["passed"], audit
+        png = footage.decode(workspace / result["preview"])
+        assert footage.counters(png) == [(0, preview_source_frame)]
+
+    def shell():
+        command = [EXE, "cut", "recut", "--from", "a.mov", "--keep", "late", "8", "10",
+                   "--keep", "early", "1", "3", "--keep", "middle", "5", "6", "--out", "delivery.mp4"]
+        raw = subprocess.check_output(command, cwd=reorder, timeout=240)
+        reply = json.loads(raw)["result"]
+        if reply["status"] == "completed":
+            assert len(raw) <= 512, raw
+        return reply
+
+    help_text = subprocess.check_output([EXE, "cut", "--help"], cwd=reorder, timeout=15)
+    assert len(help_text) <= 400 and b"--keep" in help_text and b"CRF" in help_text
+    assert not (reorder / ".cutbolt").exists()
+    cut = complete(reorder, shell)
+    check(reorder, "reorder", cut, ["late", "early", "middle"], 5, 200)
+    assert shell()["revision"] == 1
+
+    request = dict(project_id="trim", request_id="select", path="a.mov", output="delivery.mp4",
+                   edits=[dict(target="intro", start=1, end=4)], preview_frame=74, expect_frames=75)
+
+    def edit(error=None, **overrides):
+        return call("footage.edit", workspace=trim, error=error, **dict(request, **overrides))
+
+    edit("UNALIGNED_TIME", edits=[dict(target="intro", start=1, end="4.01")])
+    edit("INVALID_ARGUMENT", preview_frame=75)
+    edit("INVALID_ARGUMENT", wait_seconds=121)
+    (trim / "taken.png").write_bytes(b"occupied")
+    edit("OUTPUT_EXISTS", output="taken.mp4")
+    assert (trim / "taken.png").read_bytes() == b"occupied" and not (trim / "taken.mp4").exists()
+    assert not (trim / "delivery.png").exists() and not (trim / "delivery.mp4").exists()
+    call("session.get", workspace=trim, project_id="trim", error="STORE_NOT_FOUND")
+
+    client = Client(EXE, args=("--workspace", str(trim), "mcp", "--tools", "core"))
+    try:
+        client.initialize()
+
+        def routed():
+            args = dict(command="footage.edit", arguments=request)
+            packet = client.rpc("tools/call", {"name": "cutbolt_run", "arguments": args})["result"]
+            assert not packet["isError"], packet
+            image, = [item for item in packet["content"] if item["type"] == "image"]
+            assert base64.b64decode(image["data"]).startswith(b"\x89PNG")
+            return packet["structuredContent"]["result"]
+
+        result = complete(trim, routed)
+    finally:
+        client.close()
+    check(trim, "trim", result, ["intro"], 3, 99)
+    assert result["preview_frame"] == 74 and result["decoded_check"]["compared"] is False
+    profile = result["profile"]
+    assert profile["video"] == "H.264" and profile["crf"] == 18 and profile["aac_bitrate"] == 320000
+    original = footage.identity(trim / "delivery.mp4")
+    assert result["sha256"] == original["sha256"] and edit()["job_id"] == result["job_id"]
+    copy = complete(trim, lambda: edit(output="copy.mp4"))
+    assert copy["current_revision"] == 1 and copy["job_id"] != result["job_id"]
+    assert copy["sha256"] == footage.identity(trim / "copy.mp4")["sha256"]
+    assert footage.counters(footage.decode(trim / "copy.png")) == [(0, 99)]
+    (trim / "copy.mp4").write_bytes(b"changed")
+    assert edit("OUTPUT_CHANGED", output="copy.mp4")["detail"]["edit_committed"]
+    assert (trim / "copy.mp4").read_bytes() == b"changed" and footage.identity(trim / "delivery.mp4") == original
+
+
 def run(root):
     root = root.resolve()
     assert root != ROOT and ROOT not in root.parents
@@ -224,6 +315,9 @@ def run(root):
     named_cuts(demo, small_rgb, audio["small"])
     assert hashlib.sha256((demo / "small.mkv").read_bytes()).hexdigest() == originals["small.mkv"]
     passed.append("ergonomics.named_cuts")
+
+    mp4_cuts(root / "mp4")
+    passed.append("ergonomics.mp4_cuts")
 
     # Committed requests can be looked up after a lost response, without replaying them.
     project = call("project.create", id="ergonomics", width=SMALL[0], height=SMALL[1], frame_rate=time(25))

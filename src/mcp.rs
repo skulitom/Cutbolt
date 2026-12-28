@@ -172,7 +172,7 @@ pub(crate) fn description(command: &str) -> &'static str {
             "See a scene before compiling it: render the one frame shown at time (default 0) to a new PNG at the scene's output size, returned as an inline image; straight RGBA for a transparent scene. Use it to check titles, lower thirds and thumbnails, then compile with scene.render."
         }
         "footage.edit" => {
-            "Cut a reference FFV1/PCM MKV with path and named ranges. Reorder saved clips directly with expected_order (current names) and edits like [{\"target\":\"intro\",\"to_index\":0}]. Or use expected_revision (1 for the first cut) for moves or trims with start_frame and frames. Saves history, checks PNG + MKV. Retry with the same request_id."
+            "Cut H.264/HEVC or reference MKV. Give path and edits with target, start and end in seconds (end excluded). Reorder saved clips directly with expected_order (current names) and edits like [{\"target\":\"intro\",\"to_index\":0}]. Or use expected_revision (1 for the first cut) for moves or trims with start_frame and frames. Saves history, PNG and checked MP4 or MKV. Retry with the same request_id."
         }
         "preview.frame" => {
             "Export one exact frame from a reference project timeline to an unused PNG and return it as an inline image. Requires absolute input/output roots and rational time on the project's supported native frame boundary. No source or existing output is overwritten."
@@ -439,7 +439,7 @@ pub fn core_tools(workspace: Option<&Workspace>) -> Vec<Value> {
     listed.push(json!({"name":"cutbolt_run",
         "description":concat!(
             "Run a command from the enum with its usual arguments. Prefer direct tools when listed. Routed commands never delete files or cancel jobs; use direct job.cancel/cache.prune. Long-running work uses job.start. cutbolt_schema returns complete arguments.\n",
-            "Editing: footage.edit cuts, trims or reorders named clips and delivers PNG + MKV. Reorder with expected_revision and edits containing target and to_index (0 moves first). Also project, timeline, sessions and transcript assembly.\n",
+            "Editing: footage.edit {project_id,request_id,path,edits:[{target,start,end}],output} cuts H.264/HEVC or FFV1. Source seconds [start,end). New .mp4 or .mkv plus PNG. Reorder with expected_revision and edits with target and to_index (0 first). Also timeline, sessions, transcript.\n",
             "Media: source images, registry, proxy, conform and synchronization inspection.\n",
             "Graphics: scenes, templates, installed fonts, captions, effects, tracking and stabilization.\n",
             "Audio: levels, loudness, pause/filler edits, routing and recording inspection.\n",
@@ -675,7 +675,7 @@ impl Server {
                 "Supply absolute roots."
             };
             return format!(
-                "Local editing. {paths} One cutbolt_footage_edit call opens, edits, saves history and exports a checked PNG and MKV. To move named clips directly, give expected_order with the current names, or expected_revision=1 for the first cut. No prior read needed. A mismatch stops the edit. For short direct cuts decoded_check compares every frame, audio sample and preview. Check pending exports with cutbolt_job_status."
+                "Local editing. {paths} One cutbolt_footage_edit call opens, edits, saves history and exports a PNG and checked MP4 or MKV. To move named clips directly, give expected_order with the current names, or expected_revision=1 for the first cut. No prior read needed. A mismatch stops the edit. For short FFV1 to MKV cuts decoded_check compares every frame, audio sample and preview. Check pending exports with cutbolt_job_status."
             );
         }
         let mut text = concat!(

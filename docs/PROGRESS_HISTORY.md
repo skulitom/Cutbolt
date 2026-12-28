@@ -1,5 +1,24 @@
 # Progress history
 
+## 28 December 2026 — One-call recording cuts and MP4 delivery
+
+The source build accepts half-open, sample-aligned source seconds on
+`footage.edit` and `cut --keep`. It imports indexed video or prepares an
+eligible full-length normalization at the same clock and dimensions. It
+preflights H.264/AAC output before saving the edit. The MP4 and normalized
+master paths tag encoder frames to retain BT.709 metadata on FFmpeg 7.1.5.
+The shell waits up to 120 seconds and offers a same-command retry. JSON
+and MCP retain full receipts with a configurable wait.
+
+A development build passed 262 Rust tests, the delivery and agent-cost
+fixtures and the independent reorder output audit. The first fresh shell
+trial needed extra calls after the earlier ten-second wait. It exposed
+a missing workspace in the attempted follow-up. The longer shell wait
+and compact help are subsequent changes. The agent ergonomics fixture
+now exercises MP4 trim and reorder through the independent pilot auditor.
+The full verifier and progress evidence remain at the earlier milestone.
+No editing points or broader model-cost claim.
+
 ## 14 October 2026: complete the direct-footage and agent-cost plans
 
 The final strict thorough run at `5d91c46` passes all 86 registered fixtures in
