@@ -14,7 +14,7 @@
   "headline": "Local video editing MCP servers for AI agents, and hosted alternatives: 7 compared",
   "description": "By the Cutbolt maintainers: seven video editing MCP servers and tools for AI agents compared (Cutbolt, Kinocut, claudeclip, ffmpeg-skill, Video Jungle MCP, Vlexor and HyperFrames): how each edits, what runs on your machine, accounts and keys, saved edits and undo, captions and audio, repeatable output and cost. Cutbolt 0.4.0 (as downloaded and built from source) and main measured over MCP, and ffmpeg-skill's cut run on the same clip; the others read from their code and docs. Re-checked 25 October 2026.",
   "datePublished": "2026-10-17",
-  "dateModified": "2026-10-25",
+  "dateModified": "2027-01-01",
   "inLanguage": "en",
   "url": "https://skulitom.github.io/Cutbolt/compare/local-video-editing-mcp-servers/",
   "mainEntityOfPage": "https://skulitom.github.io/Cutbolt/compare/local-video-editing-mcp-servers/",
@@ -59,7 +59,7 @@ footer { border-top: 1px solid var(--rule); margin-top: 3rem; padding-top: 1rem;
 <h1>Local video editing MCP servers for AI agents, and hosted alternatives: 7 compared</h1>
 
 <p class="lead"><strong>As re-checked on 25 October 2026, four of the seven video editing tools for AI agents compared
-here are local MCP servers that edit your files: Cutbolt (ours; 18 tools listed by default, 86 in full), Kinocut (formerly mcp-video; 203), claudeclip
+here are local MCP servers that edit your files: Cutbolt (ours; 18 tools listed by default, 86 in full), Kinocut (formerly mcp-video; 18 listed by default, 210 in full, as read 1 January 2027), claudeclip
 (31) and ffmpeg-skill (42, 12 listed by default). On one Windows PC we ran Cutbolt over
 MCP and ffmpeg-skill's cut on the same 720p test clip: both cut exactly the expected 150 source frames and wrote
 byte-identical files on repeat runs with one FFmpeg build, and Cutbolt also keeps a saved timeline with revisions, safe
@@ -79,7 +79,7 @@ repeat, and everything about the other tools links to where we read it. If we go
 <p class="meta">Last checked: 25 October 2026 (UK time; first published 17 October) · Cutbolt measured as the 0.4.0
 release download (tag <code>v0.4.0</code>, <code>e668c16</code>) and as <code>main</code> at <code>1f4058c</code>, and on
 17 October as 0.4.0 and <code>main</code> at <code>ddc77c9</code> built from source · ffmpeg-skill 2.16.1 run from its
-npm package · <a href="#changes">What changed since 17 October</a></p>
+npm package · Kinocut's tool counts and cuttingfloor's licence corrected 1 January 2027 · <a href="#changes">What changed since 17 October</a></p>
 
 <h2>The short answer: which video editing MCP server to use</h2>
 <ul>
@@ -89,7 +89,7 @@ It keeps every edit as a saved revision, and we measured frame-exact cuts and re
 fixes a repeatability case that the 0.4.0 release still has). You install FFmpeg
 yourself, and MCP exports need Windows or Linux (the macOS build can't run them). It is young: version 0.4.0 and 1 GitHub
 star.</li>
-<li><strong>You want the most tools of the seven compared here (203), in Python, with quality gates, receipts and optional AI
+<li><strong>You want the most tools of the seven compared here (210, with 18 listed by default), in Python, with quality gates, receipts and optional AI
 extras (transcription, upscaling, HTML graphics):</strong> Kinocut, with 221 GitHub stars and regular releases (three
 since 17 October).</li>
 <li><strong>You want an agent to run separate editing jobs (cuts, captions, reframing, loudness, delivery checks) with
@@ -112,7 +112,7 @@ its site said it was being rebuilt. Check it before you rely on it.</li>
 <p class="muted">Cutbolt's column is measured or taken from its own docs. In ffmpeg-skill's column, the cut, repeat and
 resend results are measured by us and the rest is from its docs and code. The other columns are from each project's
 README, docs and source at the commit named under <a href="#sources">Sources</a>, or from its own web pages, read on 17
-October 2026 and re-checked on 25 October, not run by us. Tool counts for the others are counted in their source.</p>
+October 2026 and re-checked on 25 October, not run by us. Tool counts for the others are from their source or README.</p>
 <div class="wrap">
 <table>
 <thead>
@@ -166,7 +166,8 @@ returned 404)</td>
 <tr><th>MCP tools</th>
 <td>18 by default and in the MCPB bundle (counted from <code>tools/list</code>), with one of them running 69 more
 commands; 86 with <code>--tools full</code></td>
-<td>203 (its README says 203)</td>
+<td>18 by default, 210 with <code>KINOCUT_TOOLS=all</code> (its README at 2.6.1, read 1 January 2027; on 25 October, at 1.16.4, it listed all
+203)</td>
 <td>31</td>
 <td>42, of which 12 are listed by default (any can be called by name; <code>FFMPEG_SKILL_MCP_FULL=1</code> lists
 all)</td>
@@ -178,7 +179,7 @@ connector's tool list isn't published</td></tr>
 <td>Yes: every edit is a saved revision with history and undo, and resending a request with the same ID returns its
 original receipt instead of applying it again (both measured)</td>
 <td>Projects, and recipes you can replay into a new revision; workflow receipts can resume; since 1.16.3 it won't
-replace an existing media output unless told to (<code>overwrite=true</code>); no undo tool among the 203</td>
+replace an existing media output unless told to (<code>overwrite=true</code>); no undo tool among the 203 of 1.16.4 or the 210 of 2.6.1</td>
 <td>None; tools never overwrite a file</td>
 <td>No revisions, undo or request IDs kept by the tool; an edit can be kept as a <code>project.json</code> that you
 change and render again. An existing output path is refused unless you pass <code>--overwrite</code> (measured:
@@ -380,7 +381,7 @@ clips hashed as above with the same FFmpeg build.</p>
 October 2026) is the project that directory listings still show as mcp-video under pastorsimon1798 or KyaniteLabs: those
 addresses redirect to the same repository, and the <code>mcp-video</code> package on PyPI (1.6.19) now just installs
 Kinocut. It is a Python server
-whose source registers 203 tools: trimming, merging, effects, overlays, subtitles, audio mixing and loudness, a JSON
+whose 1.16.4 source registers 203 tools: trimming, merging, effects, overlays, subtitles, audio mixing and loudness, a JSON
 timeline spec, projects and replayable recipes, OTIO import and export, quality gates, and optional AI tools such as
 Whisper transcription and upscaling, plus wrappers for HyperFrames. Multi-step workflows write receipts with SHA-256 of
 each step's inputs and outputs and can resume; its README says rendered bytes may vary across FFmpeg builds. Since
@@ -390,12 +391,14 @@ downloaded with yt-dlp, and missing Google Fonts and model weights are downloade
 AI image analysis is off by default; an operator can send images to Anthropic's API (with a key), to another
 Anthropic-compatible endpoint, or to a local server, and it turns off the telemetry of the HyperFrames and Revideo renderers it starts. It
 also ships plugin files for Claude Code and other agents. The repository has 5,846 test functions and CI. We read its
-1.16.4 release, the version you install.</p>
-<p><strong>Choose it</strong> when you want the largest tool set compared here (203 tools), in Python, AI extras such as transcription and
+1.16.4 release, the newest on 25 October. Since 2.0.0 (10 November) it lists 18 tools by default, eight of them
+families that pass calls on to the rest of the catalog; <code>KINOCUT_TOOLS=all</code> lists all 210 (2.6.1, 30 December; its README
+and changelog read on 1 January 2027).</p>
+<p><strong>Choose it</strong> when you want the largest tool set compared here (210 tools), in Python, AI extras such as transcription and
 upscaling, or HTML graphics through HyperFrames, from an active project with a large test suite. <strong>Choose
 Cutbolt</strong> when the agent will revise an edit many times: every edit is a saved revision with undo, resending a
-request with the same ID returns its original receipt instead of applying it again, cuts landed on exact frames in our
-test (we didn't test Kinocut's), and the default tool list is 18 tools rather than 203.</p>
+request with the same ID returns its original receipt instead of applying it again, and cuts landed on exact frames in our
+test (we didn't test Kinocut's).</p>
 
 <h3 id="claudeclip">claudeclip</h3>
 <p><a href="https://github.com/gulkoa/claudeclip">gulkoa/claudeclip</a> (npm <code>claudeclip</code> 1.2.1) is a
@@ -555,8 +558,8 @@ for exports, and can fetch URLs, fonts and a model from a CDN, so it doesn't mee
 AGPL-3.0): an agentic video production system of pipelines and agent skills for coding assistants; its README doesn't
 mention MCP.</li>
 <li><strong><a href="https://github.com/Mvp2o-ai/cuttingfloor">cuttingfloor</a></strong>, new on 16 October: immutable
-timelines, a QA check and OTIO, FCPXML and EDL export, as a local Docker image or a hosted API. Its repository says no
-licence has been chosen and all rights are reserved, so it is source-available, not open source.</li>
+timelines, a QA check and OTIO, FCPXML and EDL export, as a local Docker image or a hosted API. Its repository said
+no licence had been chosen when we read it on 25 October; it has been AGPL-3.0 since 30 October.</li>
 <li><strong>Hosted, with an account:</strong> <a href="https://github.com/musyta-labs/OrcCut">Orccut</a> (listed as
 "mcpCut" on Glama, which ranked for one of our searches; sign up for a token; history and named versions on its
 servers) and <a href="https://github.com/descriptinc/descript-mcp">Descript's MCP</a>.</li>
@@ -598,6 +601,11 @@ edit in Resolve yourself.</li>
 </ul>
 
 <h2 id="changes">What changed since 17 October</h2>
+<p><strong>Corrected on 1 January 2027, from the two projects' repositories:</strong> we gave "the default tool list is 18 tools
+rather than 203" as a reason to choose Cutbolt over Kinocut. Kinocut went to 20 tools by default in 1.16.5 (27
+October) and to 18 in 2.0.0 (10 November), so we removed that reason and updated Kinocut's tool counts. We also called
+cuttingfloor source-available with no licence chosen; it has been AGPL-3.0 since 30 October. Nothing else was re-read; the rest of the page is as of 25
+October.</p>
 <ul>
 <li><strong>ffmpeg-skill joined the table, and we ran its cut</strong> (frame-exact and repeatable on our clip, like
 Cutbolt's). video-edit-mcp, with no commits since July 2025, moved to "Also".</li>
@@ -679,7 +687,9 @@ which the release contains):
 <a href="https://github.com/KyaniteLabs/kinocut/tree/5577169ea5b9fc109a5a93625f1d7ddcd195ccc7/plugins/kinocut">plugins/kinocut/</a>;
 release notes for <a href="https://github.com/KyaniteLabs/kinocut/releases/tag/v1.16.3">1.16.3</a> and
 <a href="https://github.com/KyaniteLabs/kinocut/releases/tag/v1.16.4">1.16.4</a>;
-<a href="https://pypi.org/project/kinocut/">PyPI kinocut</a> and <a href="https://pypi.org/project/mcp-video/">mcp-video</a>.</li>
+<a href="https://pypi.org/project/kinocut/">PyPI kinocut</a> and <a href="https://pypi.org/project/mcp-video/">mcp-video</a>.
+For the tool counts since then, read 1 January 2027 at the 2.6.1 release: <a href="https://github.com/KyaniteLabs/kinocut/blob/v2.6.1/README.md">README</a>,
+<a href="https://github.com/KyaniteLabs/kinocut/blob/v2.6.1/CHANGELOG.md">CHANGELOG</a> and <a href="https://github.com/KyaniteLabs/kinocut/blob/v2.6.1/docs/TOOLS.md">docs/TOOLS.md</a>.</li>
 <li>claudeclip at <code>045b32b</code>:
 <a href="https://github.com/gulkoa/claudeclip/blob/045b32bfee3a726aaff94a783048e6353ee8d109/README.md">README</a>,
 <a href="https://github.com/gulkoa/claudeclip/blob/045b32bfee3a726aaff94a783048e6353ee8d109/package.json">package.json</a>,
@@ -769,7 +779,8 @@ Palmier Pro's <a href="https://github.com/palmier-io/palmier-pro/blob/eba39db77b
 (added at <code>eba39db</code>, 28 August 2026) and its
 last public source, <a href="https://github.com/palmier-io/palmier-pro/tree/8805801fa4df8bc2dbc57cb0a854a1f5108f95c6"><code>8805801</code></a>;
 cuttingfloor at <a href="https://github.com/Mvp2o-ai/cuttingfloor/blob/8f17b4647d28f821ca93f6a9bcb6a75645832732/README.md"><code>8f17b46</code></a>
-(README, licence section);
+(README, licence section), and its
+<a href="https://github.com/Mvp2o-ai/cuttingfloor/blob/1b50fe21bb94aaa0286fa962e2e7c76575a8acdf/LICENSE">LICENSE</a>, read 1 January 2027;
 Orccut at <a href="https://github.com/musyta-labs/OrcCut/tree/9e07cbb9f59006c33421f6b069693e87abbbea4a"><code>9e07cbb</code></a>;
 <a href="https://github.com/descriptinc/descript-mcp">descriptinc/descript-mcp</a>;
 <a href="https://www.tella.com/blog/best-mcp-servers-for-video-editing">Tella's roundup</a> (dated 16 October 2026);
@@ -807,7 +818,7 @@ build template</a> at the tag (<code>--tools core</code>; the shipped manifest i
 </ul>
 
 <footer class="muted">
-<p>Last checked 25 October 2026 (first published 17 October). A plain static page: no JavaScript, trackers or cookies.
+<p>Last checked 25 October 2026 (first published 17 October); Kinocut's tool counts and cuttingfloor's licence corrected 1 January 2027. A plain static page: no JavaScript, trackers or cookies.
 <a href="https://skulitom.github.io/Cutbolt/">Cutbolt</a> ·
 <a href="https://skulitom.github.io/Cutbolt/compare/">All comparisons</a> ·
 <a href="https://github.com/skulitom/Cutbolt">GitHub</a> ·
